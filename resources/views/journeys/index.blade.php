@@ -813,6 +813,7 @@ document.addEventListener('DOMContentLoaded', async function () {
     /*
      * Menggambar setiap tahapan menggunakan moda masing-masing.
      */
+
     let roadFallbackUsed = false;
     let missingCoordinateCount = 0;
     let drawnSegments = 0;
@@ -840,94 +841,73 @@ document.addEventListener('DOMContentLoaded', async function () {
         ];
 
         const mode = leg.transport_mode;
-
         const lineColor = modeColors[mode] || '#7b91a5';
 
         let segmentCoordinates = [start, end];
+        let routeLine;
 
-        /*
-         * DARAT
-         */
         if (mode === 'land') {
 
             try {
-
                 segmentCoordinates = await getRoadRoute(start, end);
 
-                L.polyline(segmentCoordinates, {
+                routeLine = L.polyline(segmentCoordinates, {
                     color: lineColor,
                     weight: 5,
-                    opacity: 0.9
+                    opacity: 0.95
                 }).addTo(map);
 
             } catch (error) {
 
                 roadFallbackUsed = true;
 
-                L.polyline(segmentCoordinates, {
+                // Garis tetap solid jika layanan OSRM gagal.
+                // Ini hanya garis penghubung, bukan rute jalan aktual.
+                routeLine = L.polyline(segmentCoordinates, {
                     color: lineColor,
                     weight: 4,
-                    opacity: 0.85,
-                    dashArray: '8, 8'
+                    opacity: 0.8
                 }).addTo(map);
-
             }
 
-        }
+        } else if (mode === 'sea') {
 
-        /*
-         * LAUT
-         */
-        else if (mode === 'sea') {
-
-            L.polyline(segmentCoordinates, {
+            routeLine = L.polyline(segmentCoordinates, {
                 color: lineColor,
                 weight: 4,
                 opacity: 0.9,
                 dashArray: '10, 6'
             }).addTo(map);
 
-        }
-
-        /*
-         * UDARA
-         */
-        else if (mode === 'air') {
+        } else if (mode === 'air') {
 
             segmentCoordinates = createGreatCircle(start, end);
 
-            L.polyline(segmentCoordinates, {
+            routeLine = L.polyline(segmentCoordinates, {
                 color: lineColor,
                 weight: 4,
                 opacity: 0.9
             }).addTo(map);
 
-        }
+        } else {
 
-        /*
-         * Moda tidak dikenal.
-         */
-        else {
-
-            L.polyline(segmentCoordinates, {
-                color: '#7b91a5',
+            routeLine = L.polyline(segmentCoordinates, {
+                color: lineColor,
                 weight: 4,
-                opacity: 0.8,
-                dashArray: '8, 8'
+                opacity: 0.8
             }).addTo(map);
-
         }
 
-        /*
-         * Popup informasi untuk garis setiap tahapan.
-         */
+        // Popup dipasang langsung pada garis yang terlihat.
         const modeLabel = modeNames[mode] || 'Tidak diketahui';
 
         const segmentInfo =
             'Tahapan ' + leg.sequence +
-            ' | Moda: ' + modeLabel;
+            ' | Moda: ' + modeLabel +
+            ' | ' + (leg.origin_name || 'Asal') +
+            ' → ' + (leg.destination_name || 'Tujuan');
 
-        L.polyline(segmentCoordinates).bindPopup(segmentInfo);
+        routeLine.bindPopup(segmentInfo);
 
         drawnSegments++;
     }

@@ -320,60 +320,70 @@
             </div>
         </div>
 
+        @php
+            $role = auth()->user()->role?->name;
+            $isAdmin = $role === 'admin';
+            $isOperator = $role === 'operator';
+            $isStaff = $isAdmin || $isOperator;
+        @endphp
+
         <div class="menu-label">MAIN MENU</div>
 
         <a href="{{ route('dashboard') }}"
-           class="nav-item {{ request()->routeIs('dashboard') ? 'active' : '' }}">
+        class="nav-item {{ request()->routeIs('dashboard') ? 'active' : '' }}">
             <span class="nav-icon">▦</span>
             <span class="nav-text">Dashboard</span>
         </a>
 
-
-        <a href="{{ route('customers.index') }}"
-        class="nav-item {{ request()->routeIs('customers.*') ? 'active' : '' }}">
-            <span class="nav-icon">👥</span>
-            <span class="nav-text">Customers</span>
-        </a>
-
         <a href="{{ route('shipments.index') }}"
-           class="nav-item {{ request()->routeIs('shipments.*') ? 'active' : '' }}">
+        class="nav-item {{ request()->routeIs('shipments.*') || request()->routeIs('tracking.*') ? 'active' : '' }}">
             <span class="nav-icon">📦</span>
             <span class="nav-text">Shipments</span>
         </a>
 
-        <a href="{{ route('exceptions.index') }}"
-        class="nav-item {{ request()->routeIs('exceptions.*') ? 'active' : '' }}">
-            <span class="nav-icon">⚠️</span>
-            <span class="nav-text">Exceptions</span>
-        </a>
+        @if($isStaff)
 
-        <a href="{{ route('reports.index') }}"
-        class="nav-item {{ request()->routeIs('reports.*') ? 'active' : '' }}">
-            <span class="nav-icon">📊</span>
-            <span class="nav-text">Reports</span>
-        </a>
+            <a href="{{ route('customers.index') }}"
+            class="nav-item {{ request()->routeIs('customers.*') ? 'active' : '' }}">
+                <span class="nav-icon">👥</span>
+                <span class="nav-text">Customers</span>
+            </a>
 
-        <div class="menu-label" style="margin-top: 30px;">MANAGEMENT</div>
+            <a href="{{ route('exceptions.index') }}"
+            class="nav-item {{ request()->routeIs('exceptions.*') ? 'active' : '' }}">
+                <span class="nav-icon">⚠️</span>
+                <span class="nav-text">Exceptions</span>
+            </a>
 
-        <a href="{{ route('carriers.index') }}"
-           class="nav-item {{ request()->routeIs('carriers.*') ? 'active' : '' }}">
-            <span class="nav-icon">🚢</span>
-            <span class="nav-text">Carriers</span>
-        </a>
+            <a href="{{ route('reports.index') }}"
+            class="nav-item {{ request()->routeIs('reports.*') ? 'active' : '' }}">
+                <span class="nav-icon">📊</span>
+                <span class="nav-text">Reports</span>
+            </a>
 
-        <a href="{{ route('locations.index') }}"
-        class="nav-item {{ request()->routeIs('locations.*') ? 'active' : '' }}">
-            <span class="nav-icon">🌍</span>
-            <span class="nav-text">Locations</span>
-        </a>
+            <div class="menu-label" style="margin-top: 30px;">MANAGEMENT</div>
 
-        @if(auth()->user()->role?->name === 'admin')
-        <a href="{{ route('users.index') }}"
-        class="nav-item {{ request()->routeIs('users.*') ? 'active' : '' }}">
-            <span class="nav-icon">👤</span>
-            <span class="nav-text">User</span>
-        </a>
-    @endif
+            <a href="{{ route('carriers.index') }}"
+            class="nav-item {{ request()->routeIs('carriers.*') ? 'active' : '' }}">
+                <span class="nav-icon">🚢</span>
+                <span class="nav-text">Carriers</span>
+            </a>
+
+            <a href="{{ route('locations.index') }}"
+            class="nav-item {{ request()->routeIs('locations.*') ? 'active' : '' }}">
+                <span class="nav-icon">🌍</span>
+                <span class="nav-text">Locations</span>
+            </a>
+
+        @endif
+
+        @if($isAdmin)
+            <a href="{{ route('users.index') }}"
+            class="nav-item {{ request()->routeIs('users.*') ? 'active' : '' }}">
+                <span class="nav-icon">👤</span>
+                <span class="nav-text">Users</span>
+            </a>
+        @endif
 
         <div class="sidebar-bottom">
             <p>International Shipment Monitoring</p>
