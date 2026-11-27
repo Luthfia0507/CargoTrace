@@ -1,292 +1,439 @@
 
-<!DOCTYPE html>
-<html lang="id">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Shipment Detail | CargoTrace</title>
-    <style>
-        @import url('https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600;700;800;900&display=swap');
+@extends('layouts.app')
 
-        * { box-sizing: border-box; margin: 0; padding: 0; }
+@section('title', 'Detail Pengiriman')
+@section('page-heading', 'Detail Pengiriman')
 
-        body {
-            font-family: 'Nunito', sans-serif;
-            background: #f3f8ff;
-            color: #3c5c72;
-            padding: 30px;
-        }
+@push('styles')
+<style>
+    .shipment-detail-page {
+        max-width: 1100px;
+        margin: 0 auto;
+        color: #3c5c72;
+        font-family: 'Nunito', sans-serif;
+    }
 
-        .container { max-width: 1100px; margin: auto; }
+    .shipment-detail-page .back {
+        display: inline-block;
+        margin-bottom: 20px;
+        color: #269ed9;
+        text-decoration: none;
+        font-weight: 900;
+        font-size: 13px;
+    }
 
-        .back {
-            display: inline-block;
-            margin-bottom: 20px;
-            color: #269ed9;
-            text-decoration: none;
-            font-weight: 900;
-            font-size: 13px;
-        }
+    .shipment-detail-page .header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 15px;
+        margin-bottom: 22px;
+    }
 
-        .header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            gap: 15px;
-            margin-bottom: 22px;
-        }
+    .shipment-detail-page h1 {
+        color: #193d59;
+        font-size: 26px;
+        font-weight: 900;
+    }
 
-        h1 { color: #193d59; font-size: 26px; font-weight: 900; }
-        .sub { color: #829db1; font-size: 12px; margin-top: 5px; }
+    .shipment-detail-page .sub {
+        color: #829db1;
+        font-size: 12px;
+        margin-top: 5px;
+    }
 
-        .tracking {
-            color: #218fc5;
-            font-size: 14px;
-            font-weight: 900;
-        }
+    .shipment-detail-page .tracking {
+        color: #218fc5;
+        font-size: 14px;
+        font-weight: 900;
+    }
 
-        .panel {
-            background: white;
-            border: 1px solid #e5eff7;
-            border-radius: 18px;
-            padding: 23px;
-            margin-bottom: 20px;
-            box-shadow: 0 8px 25px rgba(57,108,145,.045);
-        }
+    .shipment-detail-page .panel {
+        background: white;
+        border: 1px solid #e5eff7;
+        border-radius: 18px;
+        padding: 23px;
+        margin-bottom: 20px;
+        box-shadow: 0 8px 25px rgba(57,108,145,.045);
+    }
 
-        .panel h2 {
-            color: #193d59;
-            font-size: 16px;
-            font-weight: 900;
-            margin-bottom: 18px;
-        }
+    .shipment-detail-page .panel h2 {
+        color: #193d59;
+        font-size: 16px;
+        font-weight: 900;
+        margin-bottom: 18px;
+    }
 
-        .notice {
-            padding: 13px 16px;
-            border-radius: 11px;
-            margin-bottom: 17px;
-            background: #dff7ec;
-            color: #278a69;
-            font-size: 12px;
-            font-weight: 800;
-        }
+    .shipment-detail-page .notice {
+        padding: 13px 16px;
+        border-radius: 11px;
+        margin-bottom: 17px;
+        background: #dff7ec;
+        color: #278a69;
+        font-size: 12px;
+        font-weight: 800;
+    }
 
-        .error-notice {
-            background: #ffe5e5;
-            color: #bd5555;
-        }
+    .shipment-detail-page .error-notice {
+        background: #ffe5e5;
+        color: #bd5555;
+    }
 
-        .status {
-            display: inline-block;
-            border-radius: 20px;
-            padding: 7px 12px;
-            background: #d9f2ff;
-            color: #188dc7;
-            font-size: 10px;
-            font-weight: 900;
-        }
+    .shipment-detail-page .status {
+        display: inline-block;
+        border-radius: 20px;
+        padding: 7px 12px;
+        background: #d9f2ff;
+        color: #188dc7;
+        font-size: 10px;
+        font-weight: 900;
+    }
 
-        .info-grid {
-            display: grid;
-            grid-template-columns: repeat(3, 1fr);
-            gap: 20px;
-        }
+    .shipment-detail-page .info-grid {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 20px;
+    }
 
-        .info-label {
-            display: block;
-            color: #829db1;
-            font-size: 10px;
-            font-weight: 900;
-            margin-bottom: 5px;
-            text-transform: uppercase;
-        }
+    .shipment-detail-page .info-label {
+        display: block;
+        color: #829db1;
+        font-size: 10px;
+        font-weight: 900;
+        margin-bottom: 5px;
+        text-transform: uppercase;
+    }
 
-        .info-value {
-            color: #3c5c72;
-            font-size: 13px;
-            font-weight: 800;
-            overflow-wrap: anywhere;
-        }
+    .shipment-detail-page .info-value {
+        color: #3c5c72;
+        font-size: 13px;
+        font-weight: 800;
+        overflow-wrap: anywhere;
+    }
 
-        .route-box {
-            display: grid;
-            grid-template-columns: 1fr auto 1fr;
-            align-items: center;
-            gap: 15px;
-            background: #f2f9ff;
-            border-radius: 14px;
-            padding: 20px;
-            margin-bottom: 20px;
-        }
+    .shipment-detail-page .route-box {
+        display: grid;
+        grid-template-columns: 1fr auto 1fr;
+        align-items: center;
+        gap: 15px;
+        background: #f2f9ff;
+        border-radius: 14px;
+        padding: 20px;
+        margin-bottom: 20px;
+    }
 
-        .route-place:last-child { text-align: right; }
-        .route-place strong { color: #193d59; font-size: 15px; }
-        .route-place small { display: block; color: #829db1; font-size: 11px; margin-top: 4px; }
-        .route-arrow { color: #269ed9; font-size: 22px; }
+    .shipment-detail-page .route-place:last-child {
+        text-align: right;
+    }
 
-        .form-grid {
-            display: grid;
-            grid-template-columns: repeat(2, 1fr);
-            gap: 14px;
-        }
+    .shipment-detail-page .route-place strong {
+        color: #193d59;
+        font-size: 15px;
+    }
 
-        .field {
-            display: flex;
+    .shipment-detail-page .route-place small {
+        display: block;
+        color: #829db1;
+        font-size: 11px;
+        margin-top: 4px;
+    }
+
+    .shipment-detail-page .route-arrow {
+        color: #269ed9;
+        font-size: 22px;
+    }
+
+    .shipment-detail-page .form-grid {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 14px;
+    }
+
+    .shipment-detail-page .field {
+        display: flex;
+        flex-direction: column;
+        gap: 7px;
+    }
+
+    .shipment-detail-page .field.full {
+        grid-column: 1 / -1;
+    }
+
+    .shipment-detail-page label {
+        font-size: 11px;
+        font-weight: 900;
+        color: #58778f;
+    }
+
+    .shipment-detail-page input,
+    .shipment-detail-page select,
+    .shipment-detail-page textarea {
+        width: 100%;
+        border: 1px solid #dceaf4;
+        background: #fbfdff;
+        border-radius: 10px;
+        padding: 11px 13px;
+        font-family: inherit;
+        color: #3c5c72;
+        font-size: 12px;
+        outline: none;
+    }
+
+    .shipment-detail-page textarea {
+        min-height: 75px;
+        resize: vertical;
+    }
+
+    .shipment-detail-page input:focus,
+    .shipment-detail-page select:focus,
+    .shipment-detail-page textarea:focus {
+        border-color: #58bdeb;
+    }
+
+    .shipment-detail-page .btn {
+        display: inline-block;
+        border: 0;
+        background: #269ed9;
+        color: white;
+        border-radius: 10px;
+        padding: 11px 17px;
+        font-family: inherit;
+        font-size: 11px;
+        font-weight: 900;
+        cursor: pointer;
+        text-decoration: none;
+    }
+
+    .shipment-detail-page .btn:hover {
+        background: #168bc5;
+    }
+
+    .shipment-detail-page .btn-green {
+        background: #43a98b;
+    }
+
+    .shipment-detail-page .btn-green:hover {
+        background: #318c72;
+    }
+
+    .shipment-detail-page .timeline {
+        border-left: 2px solid #dceefa;
+        margin-left: 9px;
+        padding-left: 22px;
+    }
+
+    .shipment-detail-page .event {
+        position: relative;
+        padding-bottom: 22px;
+    }
+
+    .shipment-detail-page .event:last-child {
+        padding-bottom: 0;
+    }
+
+    .shipment-detail-page .event::before {
+        content: '';
+        position: absolute;
+        left: -29px;
+        top: 4px;
+        width: 11px;
+        height: 11px;
+        border-radius: 50%;
+        background: #58bdeb;
+        border: 3px solid #e5f6ff;
+    }
+
+    .shipment-detail-page .event strong {
+        display: block;
+        color: #193d59;
+        font-size: 12px;
+        font-weight: 900;
+    }
+
+    .shipment-detail-page .event p {
+        color: #64849c;
+        font-size: 11px;
+        margin-top: 4px;
+    }
+
+    .shipment-detail-page .event small {
+        display: block;
+        color: #9aafbe;
+        font-size: 10px;
+        margin-top: 5px;
+    }
+
+    .shipment-detail-page .exception {
+        border: 1px solid #edf1f5;
+        border-radius: 12px;
+        padding: 14px;
+        margin-bottom: 12px;
+    }
+
+    .shipment-detail-page .exception strong {
+        color: #193d59;
+        font-size: 12px;
+    }
+
+    .shipment-detail-page .exception p {
+        color: #829db1;
+        font-size: 11px;
+        margin: 6px 0;
+    }
+
+    .shipment-detail-page .exception small {
+        color: #829db1;
+        font-size: 10px;
+    }
+
+    .shipment-detail-page .exception-status {
+        font-size: 9px;
+        font-weight: 900;
+        border-radius: 20px;
+        padding: 5px 9px;
+        background: #ffe5d8;
+        color: #c76d4c;
+    }
+
+    .shipment-detail-page .resolved {
+        background: #d9f6e9;
+        color: #278a69;
+    }
+
+    .shipment-detail-page .exception-head {
+        display: flex;
+        justify-content: space-between;
+        gap: 10px;
+        align-items: center;
+    }
+
+    .shipment-detail-page .resolve-form {
+        margin-top: 10px;
+    }
+
+    .shipment-detail-page .empty {
+        color: #829db1;
+        font-size: 12px;
+        padding: 15px 0;
+    }
+
+    .shipment-detail-page .journey-btn {
+        display: inline-block;
+        background: #e2f4ff;
+        color: #218fc5;
+        border: 1px solid #c5e8fa;
+        border-radius: 10px;
+        padding: 11px 16px;
+        font-size: 11px;
+        font-weight: 900;
+        text-decoration: none;
+        transition: .2s;
+    }
+
+    .shipment-detail-page .journey-btn:hover {
+        background: #269ed9;
+        color: white;
+    }
+
+    @media(max-width: 700px) {
+        .shipment-detail-page .header {
+            align-items: flex-start;
             flex-direction: column;
-            gap: 7px;
         }
 
-        .field.full { grid-column: 1 / -1; }
-
-        label {
-            font-size: 11px;
-            font-weight: 900;
-            color: #58778f;
+        .shipment-detail-page .info-grid {
+            grid-template-columns: repeat(2, 1fr);
         }
 
-        input, select, textarea {
-            width: 100%;
-            border: 1px solid #dceaf4;
-            background: #fbfdff;
-            border-radius: 10px;
-            padding: 11px 13px;
-            font-family: inherit;
-            color: #3c5c72;
-            font-size: 12px;
-            outline: none;
+        .shipment-detail-page .route-box {
+            grid-template-columns: 1fr;
         }
 
-        textarea { min-height: 75px; resize: vertical; }
-        input:focus, select:focus, textarea:focus { border-color: #58bdeb; }
-
-        .btn {
-            display: inline-block;
-            border: 0;
-            background: #269ed9;
-            color: white;
-            border-radius: 10px;
-            padding: 11px 17px;
-            font-family: inherit;
-            font-size: 11px;
-            font-weight: 900;
-            cursor: pointer;
-            text-decoration: none;
+        .shipment-detail-page .route-place:last-child {
+            text-align: left;
         }
 
-        .btn:hover { background: #168bc5; }
-        .btn-green { background: #43a98b; }
-        .btn-green:hover { background: #318c72; }
-
-        .timeline {
-            border-left: 2px solid #dceefa;
-            margin-left: 9px;
-            padding-left: 22px;
+        .shipment-detail-page .route-arrow {
+            transform: rotate(90deg);
         }
 
-        .event {
-            position: relative;
-            padding-bottom: 22px;
+        .shipment-detail-page .form-grid {
+            grid-template-columns: 1fr;
         }
 
-        .event:last-child { padding-bottom: 0; }
-
-        .event::before {
-            content: '';
-            position: absolute;
-            left: -29px;
-            top: 4px;
-            width: 11px;
-            height: 11px;
-            border-radius: 50%;
-            background: #58bdeb;
-            border: 3px solid #e5f6ff;
+        .shipment-detail-page .field.full {
+            grid-column: auto;
         }
+    }
+</style>
+@endpush
 
-        .event strong {
-            display: block;
-            color: #193d59;
-            font-size: 12px;
-            font-weight: 900;
-        }
+@section('content')
 
-        .event p {
-            color: #64849c;
-            font-size: 11px;
-            margin-top: 4px;
-        }
+@php
+    // Terjemahan status pengiriman untuk tampilan saja.
+    $statusLabels = [
+        'created' => 'Dibuat',
+        'booked' => 'Dipesan',
+        'picked_up' => 'Telah Dijemput',
+        'in_transit' => 'Dalam Perjalanan',
+        'delayed' => 'Tertunda',
+        'delivered' => 'Telah Diterima',
+        'cancelled' => 'Dibatalkan',
+    ];
 
-        .event small {
-            display: block;
-            color: #9aafbe;
-            font-size: 10px;
-            margin-top: 5px;
-        }
+    // Terjemahan jenis pengecualian.
+    $exceptionTypeLabels = [
+        'customs_hold' => 'Tertahan di Bea Cukai',
+        'weather_delay' => 'Keterlambatan Akibat Cuaca',
+        'documentation_issue' => 'Masalah Dokumen',
+        'other' => 'Lainnya',
+    ];
 
-        .exception {
-            border: 1px solid #edf1f5;
-            border-radius: 12px;
-            padding: 14px;
-            margin-bottom: 12px;
-        }
+    // Terjemahan status pengecualian.
+    $exceptionStatusLabels = [
+        'open' => 'Belum Diselesaikan',
+        'resolved' => 'Selesai',
+    ];
 
-        .exception strong { color: #193d59; font-size: 12px; }
-        .exception p { color: #829db1; font-size: 11px; margin: 6px 0; }
-        .exception small { color: #829db1; font-size: 10px; }
+    // Terjemahan tingkat keparahan.
+    $severityLabels = [
+        'low' => 'Rendah',
+        'medium' => 'Sedang',
+        'high' => 'Tinggi',
+        'critical' => 'Kritis',
+    ];
 
-        .exception-status {
-            font-size: 9px;
-            font-weight: 900;
-            border-radius: 20px;
-            padding: 5px 9px;
-            background: #ffe5d8;
-            color: #c76d4c;
-        }
+    // Terjemahan moda transportasi yang umum digunakan.
+    $transportModeLabels = [
+        'air' => 'Udara',
+        'sea' => 'Laut',
+        'land' => 'Darat',
+        'road' => 'Darat',
+        'rail' => 'Kereta',
+    ];
+@endphp
 
-        .resolved {
-            background: #d9f6e9;
-            color: #278a69;
-        }
+<div class="shipment-detail-page">
 
-        .exception-head {
-            display: flex;
-            justify-content: space-between;
-            gap: 10px;
-            align-items: center;
-        }
-
-        .resolve-form { margin-top: 10px; }
-
-        .empty {
-            color: #829db1;
-            font-size: 12px;
-            padding: 15px 0;
-        }
-
-        @media(max-width: 700px) {
-            body { padding: 17px; }
-            .header { align-items: flex-start; flex-direction: column; }
-            .info-grid { grid-template-columns: repeat(2, 1fr); }
-            .route-box { grid-template-columns: 1fr; }
-            .route-place:last-child { text-align: left; }
-            .route-arrow { transform: rotate(90deg); }
-            .form-grid { grid-template-columns: 1fr; }
-            .field.full { grid-column: auto; }
-        }
-    </style>
-</head>
-<body>
-
-<div class="container">
-
-    <a href="{{ route('shipments.index') }}" class="back">← Back to Shipments</a>
+    <a href="{{ route('shipments.index') }}" class="back">
+        ← Back to Shipments
+    </a>
 
     <div class="header">
         <div>
-            <h1>Shipment Detail 📦</h1>
-            <p class="sub">Complete shipment information and tracking history</p>
+            <h1>Detail Shipments 📦</h1>
+            <p class="sub">Informasi lengkap pengiriman dan riwayat pelacakan</p>
         </div>
 
-        <div class="tracking">{{ $shipment->tracking_number }}</div>
+        <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
+            <div class="tracking">{{ $shipment->tracking_number }}</div>
+
+            <a href="{{ route('shipments.journey.index', $shipment) }}"
+            class="journey-btn">
+                <span>✈</span> Shipment Journey
+            </a>
+        </div>
     </div>
 
     @if(session('success'))
@@ -300,11 +447,11 @@
     @endif
 
     <div class="panel">
-        <h2>Shipment Overview</h2>
+        <h2>Ringkasan Pengiriman</h2>
 
         <div class="route-box">
             <div class="route-place">
-                <span class="info-label">Origin</span>
+                <span class="info-label">Asal Pengiriman</span>
                 <strong>{{ $shipment->origin->name ?? '-' }}</strong>
                 <small>{{ $shipment->origin->country ?? '-' }}</small>
             </div>
@@ -312,7 +459,7 @@
             <div class="route-arrow">➜</div>
 
             <div class="route-place">
-                <span class="info-label">Destination</span>
+                <span class="info-label">Tujuan Pengiriman</span>
                 <strong>{{ $shipment->destination->name ?? '-' }}</strong>
                 <small>{{ $shipment->destination->country ?? '-' }}</small>
             </div>
@@ -320,58 +467,62 @@
 
         <div class="info-grid">
             <div>
-                <span class="info-label">Current Status</span>
-                <span class="status">{{ ucwords(str_replace('_', ' ', $shipment->status)) }}</span>
+                <span class="info-label">Status Saat Ini</span>
+                <span class="status">
+                    {{ $statusLabels[strtolower($shipment->status)] ?? ucwords(str_replace('_', ' ', $shipment->status)) }}
+                </span>
             </div>
 
             <div>
-                <span class="info-label">Sender</span>
+                <span class="info-label">Pengirim</span>
                 <div class="info-value">{{ $shipment->sender->name ?? '-' }}</div>
             </div>
 
             <div>
-                <span class="info-label">Recipient</span>
+                <span class="info-label">Penerima</span>
                 <div class="info-value">{{ $shipment->recipient->name ?? '-' }}</div>
             </div>
 
             <div>
-                <span class="info-label">Carrier</span>
-                <div class="info-value">{{ $shipment->carrier->name ?? 'Not assigned' }}</div>
+                <span class="info-label">Perusahaan Ekspedisi</span>
+                <div class="info-value">{{ $shipment->carrier->name ?? 'Belum Ditentukan' }}</div>
             </div>
 
             <div>
-                <span class="info-label">Transport Mode</span>
-                <div class="info-value">{{ strtoupper($shipment->transport_mode) }}</div>
-            </div>
-
-            <div>
-                <span class="info-label">Estimated Delivery</span>
+                <span class="info-label">Moda Transportasi</span>
                 <div class="info-value">
-                    {{ $shipment->estimated_delivery_at ? \Carbon\Carbon::parse($shipment->estimated_delivery_at)->format('d M Y') : 'Not set' }}
+                    {{ $transportModeLabels[strtolower($shipment->transport_mode)] ?? strtoupper($shipment->transport_mode) }}
                 </div>
             </div>
 
             <div>
-                <span class="info-label">Weight</span>
+                <span class="info-label">Perkiraan Tanggal Tiba</span>
+                <div class="info-value">
+                    {{ $shipment->estimated_delivery_at ? \Carbon\Carbon::parse($shipment->estimated_delivery_at)->locale('id')->translatedFormat('d M Y') : 'Belum Ditentukan' }}
+                </div>
+            </div>
+
+            <div>
+                <span class="info-label">Berat</span>
                 <div class="info-value">{{ $shipment->weight ?? '-' }} KG</div>
             </div>
 
             <div>
-                <span class="info-label">Declared Value</span>
+                <span class="info-label">Nilai Barang</span>
                 <div class="info-value">
                     {{ $shipment->declared_value !== null ? number_format((float) $shipment->declared_value, 2) . ' ' . $shipment->currency : '-' }}
                 </div>
             </div>
 
             <div>
-                <span class="info-label">Delivered At</span>
+                <span class="info-label">Tanggal Diterima</span>
                 <div class="info-value">
-                    {{ $shipment->delivered_at ? \Carbon\Carbon::parse($shipment->delivered_at)->format('d M Y H:i') : '-' }}
+                    {{ $shipment->delivered_at ? \Carbon\Carbon::parse($shipment->delivered_at)->locale('id')->translatedFormat('d M Y H:i') : '-' }}
                 </div>
             </div>
 
             <div>
-                <span class="info-label">Package Description</span>
+                <span class="info-label">Deskripsi Paket</span>
                 <div class="info-value">{{ $shipment->package_description ?? '-' }}</div>
             </div>
         </div>
@@ -380,7 +531,7 @@
     @if(auth()->user()->role && in_array(auth()->user()->role->name, ['admin', 'operator']))
         @if(count($allowedNextStatuses) > 0)
             <div class="panel">
-                <h2>Update Shipment Status</h2>
+                <h2>Perbarui Status Pengiriman</h2>
 
                 <form action="{{ route('shipments.status', $shipment) }}" method="POST">
                     @csrf
@@ -388,21 +539,21 @@
 
                     <div class="form-grid">
                         <div class="field">
-                            <label>Next Status</label>
+                            <label>Status Selanjutnya</label>
                             <select name="status" required>
-                                <option value="">Select next status</option>
+                                <option value="">Pilih status selanjutnya</option>
                                 @foreach($allowedNextStatuses as $nextStatus)
                                     <option value="{{ $nextStatus }}">
-                                        {{ ucwords(str_replace('_', ' ', $nextStatus)) }}
+                                        {{ $statusLabels[strtolower($nextStatus)] ?? ucwords(str_replace('_', ' ', $nextStatus)) }}
                                     </option>
                                 @endforeach
                             </select>
                         </div>
 
                         <div class="field">
-                            <label>Current Location (optional)</label>
+                            <label>Lokasi Saat Ini (opsional)</label>
                             <select name="location_id">
-                                <option value="">Select location</option>
+                                <option value="">Pilih lokasi</option>
                                 @foreach($locations as $location)
                                     <option value="{{ $location->id }}">
                                         {{ $location->name }} - {{ $location->country }}
@@ -412,54 +563,62 @@
                         </div>
 
                         <div class="field full">
-                            <label>Event Description</label>
-                            <textarea name="description" placeholder="Describe the shipment progress..."></textarea>
+                            <label>Deskripsi Aktivitas</label>
+                            <textarea name="description" placeholder="Jelaskan perkembangan pengiriman..."></textarea>
                         </div>
 
                         <div class="field full">
-                            <button class="btn" type="submit">Save Status Update</button>
+                            <button class="btn" type="submit">Simpan Perubahan Status</button>
                         </div>
                     </div>
                 </form>
             </div>
         @else
             <div class="panel">
-                <h2>Shipment Status</h2>
-                <p class="empty">This shipment has reached a terminal status. No further status changes are allowed.</p>
+                <h2>Status Pengiriman</h2>
+                <p class="empty">
+                    Pengiriman ini telah mencapai status akhir. Tidak ada perubahan status lebih lanjut yang diizinkan.
+                </p>
             </div>
         @endif
     @endif
 
     <div class="panel">
-        <h2>Tracking Timeline</h2>
+        <h2>Riwayat Pelacakan</h2>
 
         @forelse($shipment->events as $event)
             <div class="timeline">
                 <div class="event">
-                    <strong>{{ ucwords(str_replace('_', ' ', $event->status)) }}</strong>
-                    <p>{{ $event->description ?? 'Shipment event recorded.' }}</p>
+                    <strong>
+                        {{ $statusLabels[strtolower($event->status)] ?? ucwords(str_replace('_', ' ', $event->status)) }}
+                    </strong>
+                    <p>{{ $event->description ?? 'Aktivitas pengiriman tercatat.' }}</p>
                     <small>
-                        {{ \Carbon\Carbon::parse($event->event_time)->format('d M Y, H:i') }}
-                        · {{ $event->location->name ?? 'Location not specified' }}
-                        · {{ $event->updatedBy->name ?? 'System' }}
+                        {{ \Carbon\Carbon::parse($event->event_time)->locale('id')->translatedFormat('d M Y, H:i') }}
+                        · {{ $event->location->name ?? 'Lokasi tidak dicantumkan' }}
+                        · {{ $event->updatedBy->name ?? 'Sistem' }}
                     </small>
                 </div>
             </div>
         @empty
-            <p class="empty">No tracking events recorded yet.</p>
+            <p class="empty">Belum ada riwayat pelacakan yang tercatat.</p>
         @endforelse
     </div>
 
     <div class="panel">
-        <h2>Shipment Exceptions</h2>
+        <h2>Kendala Pengiriman</h2>
 
         @forelse($shipment->exceptions as $exception)
             <div class="exception">
                 <div class="exception-head">
-                    <strong>{{ ucwords(str_replace('_', ' ', $exception->type)) }}</strong>
+                    <strong>
+                        {{ $exceptionTypeLabels[strtolower($exception->type)] ?? ucwords(str_replace('_', ' ', $exception->type)) }}
+                    </strong>
 
                     <span class="exception-status {{ $exception->status === 'resolved' ? 'resolved' : '' }}">
-                        {{ strtoupper($exception->status) }} · {{ strtoupper($exception->severity) }}
+                        {{ $exceptionStatusLabels[strtolower($exception->status)] ?? strtoupper($exception->status) }}
+                        ·
+                        {{ $severityLabels[strtolower($exception->severity)] ?? strtoupper($exception->severity) }}
                     </span>
                 </div>
 
@@ -467,10 +626,11 @@
 
                 <small>
                     @if($exception->resolved_at)
-                        Resolved at {{ \Carbon\Carbon::parse($exception->resolved_at)->format('d M Y H:i') }}
-                        by {{ $exception->resolvedBy->name ?? 'User' }}
+                        Diselesaikan pada
+                        {{ \Carbon\Carbon::parse($exception->resolved_at)->locale('id')->translatedFormat('d M Y H:i') }}
+                        oleh {{ $exception->resolvedBy->name ?? 'Pengguna' }}
                     @else
-                        Awaiting resolution
+                        Menunggu penyelesaian
                     @endif
                 </small>
 
@@ -480,49 +640,49 @@
                         method="POST">
                         @csrf
                         @method('PATCH')
-                        <button class="btn btn-green" type="submit">Mark as Resolved</button>
+                        <button class="btn btn-green" type="submit">Tandai Selesai</button>
                     </form>
                 @endif
             </div>
         @empty
-            <p class="empty">No exceptions recorded for this shipment.</p>
+            <p class="empty">Belum ada kendala yang tercatat untuk pengiriman ini.</p>
         @endforelse
 
         @if(auth()->user()->role && in_array(auth()->user()->role->name, ['admin', 'operator']))
-            <h2 style="margin-top: 25px;">Report New Exception</h2>
+            <h2 style="margin-top: 25px;">Laporkan Kendala Baru</h2>
 
             <form action="{{ route('shipments.exceptions.store', $shipment) }}" method="POST">
                 @csrf
 
                 <div class="form-grid">
                     <div class="field">
-                        <label>Exception Type</label>
+                        <label>Jenis Kendala</label>
                         <select name="type" required>
-                            <option value="">Select type</option>
-                            <option value="customs_hold">Customs Hold</option>
-                            <option value="weather_delay">Weather Delay</option>
-                            <option value="documentation_issue">Documentation Issue</option>
-                            <option value="other">Other</option>
+                            <option value="">Pilih jenis kendala</option>
+                            <option value="customs_hold">Tertahan di Bea Cukai</option>
+                            <option value="weather_delay">Keterlambatan Akibat Cuaca</option>
+                            <option value="documentation_issue">Masalah Dokumen</option>
+                            <option value="other">Lainnya</option>
                         </select>
                     </div>
 
                     <div class="field">
-                        <label>Severity</label>
+                        <label>Tingkat Keparahan</label>
                         <select name="severity" required>
-                            <option value="low">Low</option>
-                            <option value="medium" selected>Medium</option>
-                            <option value="high">High</option>
-                            <option value="critical">Critical</option>
+                            <option value="low">Rendah</option>
+                            <option value="medium" selected>Sedang</option>
+                            <option value="high">Tinggi</option>
+                            <option value="critical">Kritis</option>
                         </select>
                     </div>
 
                     <div class="field full">
-                        <label>Description</label>
-                        <textarea name="description" required placeholder="Describe the issue..."></textarea>
+                        <label>Deskripsi Kendala</label>
+                        <textarea name="description" required placeholder="Jelaskan kendala yang terjadi..."></textarea>
                     </div>
 
                     <div class="field full">
-                        <button type="submit" class="btn">Report Exception</button>
+                        <button type="submit" class="btn">Laporkan Kendala</button>
                     </div>
                 </div>
             </form>
@@ -530,6 +690,4 @@
     </div>
 
 </div>
-
-</body>
-</html>
+@endsection

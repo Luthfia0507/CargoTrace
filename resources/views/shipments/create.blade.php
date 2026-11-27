@@ -1,213 +1,192 @@
 
-<!DOCTYPE html>
-<html lang="id">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>New Shipment | CargoTrace</title>
+@extends('layouts.app')
 
-    <style>
-        @import url('https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600;700;800;900&display=swap');
+@section('title', 'New Shipment')
+@section('page-heading', 'Create New Shipment')
 
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
+@push('styles')
+<style>
+    .create-shipment-page {
+        max-width: 950px;
+        margin: 0 auto;
+        color: #3c5c72;
+        font-family: 'Nunito', sans-serif;
+    }
+
+    .create-shipment-page .back {
+        display: inline-block;
+        color: #269ed9;
+        text-decoration: none;
+        font-size: 13px;
+        font-weight: 900;
+        margin-bottom: 22px;
+    }
+
+    .create-shipment-page .heading {
+        margin-bottom: 25px;
+    }
+
+    .create-shipment-page .heading h1 {
+        color: #193d59;
+        font-size: 27px;
+        font-weight: 900;
+    }
+
+    .create-shipment-page .heading p {
+        color: #829db1;
+        font-size: 13px;
+        margin-top: 5px;
+    }
+
+    .create-shipment-page .form-panel {
+        background: white;
+        border: 1px solid #e5eff7;
+        border-radius: 20px;
+        padding: 30px;
+        box-shadow: 0 8px 25px rgba(57,108,145,.055);
+    }
+
+    .create-shipment-page .form-section {
+        margin-bottom: 28px;
+    }
+
+    .create-shipment-page .form-section h3 {
+        color: #193d59;
+        font-size: 15px;
+        font-weight: 900;
+        margin-bottom: 18px;
+        padding-bottom: 11px;
+        border-bottom: 1px solid #edf3f8;
+    }
+
+    .create-shipment-page .form-grid {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 18px;
+    }
+
+    .create-shipment-page .field {
+        display: flex;
+        flex-direction: column;
+        gap: 7px;
+    }
+
+    .create-shipment-page .field.full {
+        grid-column: 1 / -1;
+    }
+
+    .create-shipment-page label {
+        color: #58778f;
+        font-size: 12px;
+        font-weight: 900;
+    }
+
+    .create-shipment-page input,
+    .create-shipment-page select,
+    .create-shipment-page textarea {
+        width: 100%;
+        border: 1px solid #dceaf4;
+        background: #fbfdff;
+        border-radius: 11px;
+        padding: 12px 14px;
+        color: #3c5c72;
+        font-family: inherit;
+        font-size: 12px;
+        outline: none;
+    }
+
+    .create-shipment-page input:focus,
+    .create-shipment-page select:focus,
+    .create-shipment-page textarea:focus {
+        border-color: #58bdeb;
+        box-shadow: 0 0 0 3px rgba(88,189,235,.12);
+    }
+
+    .create-shipment-page textarea {
+        min-height: 90px;
+        resize: vertical;
+    }
+
+    .create-shipment-page .required {
+        color: #e27d7d;
+    }
+
+    .create-shipment-page .error {
+        color: #d65d68;
+        font-size: 11px;
+        font-weight: 700;
+    }
+
+    .create-shipment-page .alert {
+        background: #ffe5e5;
+        color: #bd5555;
+        padding: 13px 16px;
+        border-radius: 11px;
+        margin-bottom: 20px;
+        font-size: 12px;
+        font-weight: 800;
+    }
+
+    .create-shipment-page .form-actions {
+        display: flex;
+        justify-content: flex-end;
+        gap: 12px;
+        border-top: 1px solid #edf3f8;
+        padding-top: 22px;
+    }
+
+    .create-shipment-page .btn {
+        padding: 12px 22px;
+        border-radius: 11px;
+        font-family: inherit;
+        font-size: 12px;
+        font-weight: 900;
+        text-decoration: none;
+        cursor: pointer;
+        border: none;
+    }
+
+    .create-shipment-page .btn-cancel {
+        background: #edf4f9;
+        color: #64849c;
+    }
+
+    .create-shipment-page .btn-submit {
+        background: #269ed9;
+        color: white;
+        box-shadow: 0 5px 15px rgba(38,158,217,.2);
+    }
+
+    .create-shipment-page .btn-submit:hover {
+        background: #168bc5;
+    }
+
+    @media(max-width: 650px) {
+        .create-shipment-page .form-panel {
+            padding: 20px;
         }
 
-        body {
-            font-family: 'Nunito', sans-serif;
-            background: #f3f8ff;
-            color: #3c5c72;
-            padding: 35px;
+        .create-shipment-page .form-grid {
+            grid-template-columns: 1fr;
         }
 
-        .container {
-            max-width: 950px;
-            margin: auto;
+        .create-shipment-page .field.full {
+            grid-column: auto;
         }
 
-        .back {
-            display: inline-block;
-            color: #269ed9;
-            text-decoration: none;
-            font-size: 13px;
-            font-weight: 900;
-            margin-bottom: 22px;
+        .create-shipment-page .form-actions {
+            flex-direction: column-reverse;
         }
 
-        .heading {
-            margin-bottom: 25px;
+        .create-shipment-page .btn {
+            text-align: center;
         }
+    }
+</style>
+@endpush
 
-        .heading h1 {
-            color: #193d59;
-            font-size: 27px;
-            font-weight: 900;
-        }
-
-        .heading p {
-            color: #829db1;
-            font-size: 13px;
-            margin-top: 5px;
-        }
-
-        .form-panel {
-            background: white;
-            border: 1px solid #e5eff7;
-            border-radius: 20px;
-            padding: 30px;
-            box-shadow: 0 8px 25px rgba(57,108,145,.055);
-        }
-
-        .form-section {
-            margin-bottom: 28px;
-        }
-
-        .form-section h3 {
-            color: #193d59;
-            font-size: 15px;
-            font-weight: 900;
-            margin-bottom: 18px;
-            padding-bottom: 11px;
-            border-bottom: 1px solid #edf3f8;
-        }
-
-        .form-grid {
-            display: grid;
-            grid-template-columns: repeat(2, 1fr);
-            gap: 18px;
-        }
-
-        .field {
-            display: flex;
-            flex-direction: column;
-            gap: 7px;
-        }
-
-        .field.full {
-            grid-column: 1 / -1;
-        }
-
-        label {
-            color: #58778f;
-            font-size: 12px;
-            font-weight: 900;
-        }
-
-        input, select, textarea {
-            width: 100%;
-            border: 1px solid #dceaf4;
-            background: #fbfdff;
-            border-radius: 11px;
-            padding: 12px 14px;
-            color: #3c5c72;
-            font-family: inherit;
-            font-size: 12px;
-            outline: none;
-        }
-
-        input:focus, select:focus, textarea:focus {
-            border-color: #58bdeb;
-            box-shadow: 0 0 0 3px rgba(88,189,235,.12);
-        }
-
-        textarea {
-            min-height: 90px;
-            resize: vertical;
-        }
-
-        .required {
-            color: #e27d7d;
-        }
-
-        .error {
-            color: #d65d68;
-            font-size: 11px;
-            font-weight: 700;
-        }
-
-        .alert {
-            background: #ffe5e5;
-            color: #bd5555;
-            padding: 13px 16px;
-            border-radius: 11px;
-            margin-bottom: 20px;
-            font-size: 12px;
-            font-weight: 800;
-        }
-
-        .form-actions {
-            display: flex;
-            justify-content: flex-end;
-            gap: 12px;
-            border-top: 1px solid #edf3f8;
-            padding-top: 22px;
-        }
-
-        .btn {
-            padding: 12px 22px;
-            border-radius: 11px;
-            font-family: inherit;
-            font-size: 12px;
-            font-weight: 900;
-            text-decoration: none;
-            cursor: pointer;
-            border: none;
-        }
-
-        .btn-cancel {
-            background: #edf4f9;
-            color: #64849c;
-        }
-
-        .btn-submit {
-            background: #269ed9;
-            color: white;
-            box-shadow: 0 5px 15px rgba(38,158,217,.2);
-        }
-
-        .btn-submit:hover {
-            background: #168bc5;
-        }
-
-        .helper {
-            color: #829db1;
-            font-size: 10px;
-            margin-top: 2px;
-        }
-
-        @media(max-width: 650px) {
-            body {
-                padding: 18px;
-            }
-
-            .form-panel {
-                padding: 20px;
-            }
-
-            .form-grid {
-                grid-template-columns: 1fr;
-            }
-
-            .field.full {
-                grid-column: auto;
-            }
-
-            .form-actions {
-                flex-direction: column-reverse;
-            }
-
-            .btn {
-                text-align: center;
-            }
-        }
-    </style>
-</head>
-
-<body>
-
-<div class="container">
+@section('content')
+<div class="create-shipment-page">
 
     <a href="{{ route('shipments.index') }}" class="back">
         ← Back to Shipments
@@ -215,7 +194,7 @@
 
     <div class="heading">
         <h1>Create New Shipment 📦</h1>
-        <p>Register a new international shipment in CargoTrace.</p>
+        <p>Masukkan informasi pengiriman baru untuk mulai memantau perjalanan barang anda!.</p>
     </div>
 
     <div class="form-panel">
@@ -238,11 +217,10 @@
                 <h3>👥 Shipment Parties</h3>
 
                 <div class="form-grid">
-
                     <div class="field">
-                        <label>Sender <span class="required">*</span></label>
+                        <label>Pengirim<span class="required">*</span></label>
                         <select name="sender_id" required>
-                            <option value="">Select sender</option>
+                            <option value="">Pilih Pengirim</option>
                             @foreach($customers as $customer)
                                 <option value="{{ $customer->id }}"
                                     @selected(old('sender_id') == $customer->id)>
@@ -256,9 +234,9 @@
                     </div>
 
                     <div class="field">
-                        <label>Recipient <span class="required">*</span></label>
+                        <label>Penerima<span class="required">*</span></label>
                         <select name="recipient_id" required>
-                            <option value="">Select recipient</option>
+                            <option value="">Pilih Penerima</option>
                             @foreach($customers as $customer)
                                 <option value="{{ $customer->id }}"
                                     @selected(old('recipient_id') == $customer->id)>
@@ -270,7 +248,6 @@
                             <span class="error">{{ $message }}</span>
                         @enderror
                     </div>
-
                 </div>
             </div>
 
@@ -278,11 +255,10 @@
                 <h3>🌍 Route Information</h3>
 
                 <div class="form-grid">
-
                     <div class="field">
-                        <label>Origin Location <span class="required">*</span></label>
+                        <label>Lokasi Asal<span class="required">*</span></label>
                         <select name="origin_location_id" required>
-                            <option value="">Select origin</option>
+                            <option value="">Pilih Lokasi Asal</option>
                             @foreach($locations as $location)
                                 <option value="{{ $location->id }}"
                                     @selected(old('origin_location_id') == $location->id)>
@@ -296,9 +272,9 @@
                     </div>
 
                     <div class="field">
-                        <label>Destination Location <span class="required">*</span></label>
+                        <label>Lokasi Tujuan<span class="required">*</span></label>
                         <select name="destination_location_id" required>
-                            <option value="">Select destination</option>
+                            <option value="">Pilih Lokasi Tujuan</option>
                             @foreach($locations as $location)
                                 <option value="{{ $location->id }}"
                                     @selected(old('destination_location_id') == $location->id)>
@@ -312,9 +288,9 @@
                     </div>
 
                     <div class="field">
-                        <label>Carrier</label>
+                        <label>Ekspedisi</label>
                         <select name="carrier_id">
-                            <option value="">Select carrier (optional)</option>
+                            <option value="">Pilih Ekspedisi (optional)</option>
                             @foreach($carriers as $carrier)
                                 <option value="{{ $carrier->id }}"
                                     @selected(old('carrier_id') == $carrier->id)>
@@ -328,9 +304,9 @@
                     </div>
 
                     <div class="field">
-                        <label>Transport Mode <span class="required">*</span></label>
+                        <label>Mode Transportasi<span class="required">*</span></label>
                         <select name="transport_mode" required>
-                            <option value="">Select transport mode</option>
+                            <option value="">Pilih Mode Transportasi</option>
                             <option value="sea" @selected(old('transport_mode') == 'sea')>Sea Freight</option>
                             <option value="air" @selected(old('transport_mode') == 'air')>Air Freight</option>
                             <option value="land" @selected(old('transport_mode') == 'land')>Land Transport</option>
@@ -341,7 +317,7 @@
                     </div>
 
                     <div class="field">
-                        <label>Estimated Delivery</label>
+                        <label>Perkiraan Tiba</label>
                         <input
                             type="date"
                             name="estimated_delivery_at"
@@ -352,7 +328,6 @@
                             <span class="error">{{ $message }}</span>
                         @enderror
                     </div>
-
                 </div>
             </div>
 
@@ -360,12 +335,11 @@
                 <h3>📦 Package Information</h3>
 
                 <div class="form-grid">
-
                     <div class="field full">
-                        <label>Package Description</label>
+                        <label>Deskripsi Barang</label>
                         <textarea
                             name="package_description"
-                            placeholder="Describe the shipment contents..."
+                            placeholder="Jelaskan isi barang yang dikirim..."
                         >{{ old('package_description') }}</textarea>
                         @error('package_description')
                             <span class="error">{{ $message }}</span>
@@ -373,7 +347,7 @@
                     </div>
 
                     <div class="field">
-                        <label>Weight (KG)</label>
+                        <label>Berat (KG)</label>
                         <input
                             type="number"
                             name="weight"
@@ -388,7 +362,7 @@
                     </div>
 
                     <div class="field">
-                        <label>Declared Value</label>
+                        <label>Nilai Barang</label>
                         <input
                             type="number"
                             name="declared_value"
@@ -403,7 +377,7 @@
                     </div>
 
                     <div class="field">
-                        <label>Currency <span class="required">*</span></label>
+                        <label>Mata Uang<span class="required">*</span></label>
                         <select name="currency" required>
                             <option value="USD" @selected(old('currency', 'USD') == 'USD')>USD - US Dollar</option>
                             <option value="EUR" @selected(old('currency') == 'EUR')>EUR - Euro</option>
@@ -415,7 +389,6 @@
                             <span class="error">{{ $message }}</span>
                         @enderror
                     </div>
-
                 </div>
             </div>
 
@@ -425,13 +398,10 @@
                 </a>
 
                 <button type="submit" class="btn btn-submit">
-                    Save Shipment →
+                    Save Shipment
                 </button>
             </div>
-
         </form>
     </div>
 </div>
-
-</body>
-</html>
+@endsection

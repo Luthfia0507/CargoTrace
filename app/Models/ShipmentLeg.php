@@ -14,6 +14,7 @@ class ShipmentLeg extends Model
         'origin_location_id',
         'destination_location_id',
         'sequence',
+        'transport_mode',
         'status',
         'scheduled_departure_at',
         'actual_departure_at',
@@ -24,6 +25,7 @@ class ShipmentLeg extends Model
     protected function casts(): array
     {
         return [
+            'sequence' => 'integer',
             'scheduled_departure_at' => 'datetime',
             'actual_departure_at' => 'datetime',
             'scheduled_arrival_at' => 'datetime',

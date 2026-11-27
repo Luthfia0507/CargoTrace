@@ -9,7 +9,6 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 class Customer extends Model
 {
     protected $fillable = [
-        'user_id',
         'name',
         'email',
         'phone',
@@ -23,12 +22,12 @@ class Customer extends Model
         return $this->belongsTo(User::class);
     }
 
-    public function sentShipments(): HasMany
+    public function shipmentsSent(): HasMany
     {
         return $this->hasMany(Shipment::class, 'sender_id');
     }
 
-    public function receivedShipments(): HasMany
+    public function shipmentsReceived(): HasMany
     {
         return $this->hasMany(Shipment::class, 'recipient_id');
     }
