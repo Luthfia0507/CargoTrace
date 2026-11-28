@@ -132,6 +132,20 @@
         color: #3c5c72;
     }
 
+    .shipment-row {
+        cursor: pointer;
+        transition: background .2s ease;
+    }
+
+    .shipment-row:hover {
+        background: #f3faff;
+    }
+
+    .shipment-row:focus-visible {
+        outline: 2px solid #269ed9;
+        outline-offset: -2px;
+    }
+
     .tracking {
         color: #218fc5;
         font-weight: 900;
@@ -179,16 +193,6 @@
     .cancelled {
         background: #ffe5e5;
         color: #c45d5d;
-    }
-
-    .detail {
-        text-decoration: none;
-        color: #269ed9;
-        font-weight: 900;
-    }
-
-    .detail:hover {
-        color: #168bc5;
     }
 
     .empty {
@@ -250,18 +254,6 @@
         <select name="status">
             <option value="">All Status</option>
 
-            @php
-                $statusLabels = [
-                    'CREATED' => 'Dibuat',
-                    'BOOKED' => 'Dipesan',
-                    'PICKED_UP' => 'Telah Dijemput',
-                    'IN_TRANSIT' => 'Dalam Perjalanan',
-                    'DELAYED' => 'Tertunda',
-                    'DELIVERED' => 'Telah Diterima',
-                    'CANCELLED' => 'Dibatalkan',
-                ];
-            @endphp
-
             @foreach(['CREATED', 'BOOKED', 'PICKED_UP', 'IN_TRANSIT', 'DELAYED', 'DELIVERED', 'CANCELLED'] as $status)
                 <option value="{{ $status }}" @selected(request('status') === $status)>
                     {{ ucwords(str_replace('_', ' ', strtolower($status))) }}
@@ -286,7 +278,6 @@
                     <th>TUJUAN</th>
                     <th>PERUSAHAAN EKSPEDISI</th>
                     <th>STATUS</th>
-                    <th>DETAIL</th>
                 </tr>
             </thead>
 
@@ -297,9 +288,17 @@
                         $statusValue = strtolower($shipment->status ?? 'pending');
                         $statusClass = $statusValue;
                         $statusLabel = ucwords(str_replace('_', ' ', $statusValue));
+                        $detailUrl = route('shipments.show', $shipment);
                     @endphp
 
-                    <tr>
+                    <tr
+                        class="shipment-row"
+                        tabindex="0"
+                        role="link"
+                        aria-label="Lihat detail shipment {{ $shipment->tracking_number }}"
+                        onclick="window.location.href='{{ $detailUrl }}'"
+                        onkeydown="if(event.key === 'Enter' || event.key === ' ') { event.preventDefault(); window.location.href='{{ $detailUrl }}'; }"
+                    >
                         <td class="tracking">
                             {{ $shipment->tracking_number }}
                         </td>
@@ -315,17 +314,11 @@
                                 {{ $statusLabel }}
                             </span>
                         </td>
-
-                        <td>
-                            <a href="{{ route('shipments.show', $shipment) }}" class="detail">
-                                View
-                            </a>
-                        </td>
                     </tr>
 
                 @empty
                     <tr>
-                        <td colspan="8" class="empty">
+                        <td colspan="7" class="empty">
                             Data pengiriman tidak ditemukan.
                         </td>
                     </tr>

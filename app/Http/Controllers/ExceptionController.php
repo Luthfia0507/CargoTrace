@@ -10,28 +10,38 @@ class ExceptionController extends Controller
     {
         $user = auth()->user();
 
-        // Query dasar exception beserta data shipment
         $query = DB::table('shipment_exceptions as e')
-            ->join('shipments as s', 'e.shipment_id', '=', 's.id');
+            ->join('shipments as s', 's.id', '=', 'e.shipment_id');
 
-        // Customer hanya dapat melihat exception
-        // dari shipment miliknya sendiri
         if ($user->role?->name === 'customer') {
             $customer = $user->customer;
 
             if ($customer) {
                 $query->where(function ($q) use ($customer) {
                     $q->where('s.sender_id', $customer->id)
-                      ->orWhere('s.recipient_id', $customer->id);
+                        ->orWhere('s.recipient_id', $customer->id);
                 });
             } else {
                 $query->whereRaw('1 = 0');
             }
         }
 
-        // Daftar exception
+        $totalExceptions = (clone $query)->count();
+
+        $openExceptions = (clone $query)
+            ->where('e.status', 'open')
+            ->count();
+
+        $investigatingExceptions = (clone $query)
+            ->where('e.status', 'investigating')
+            ->count();
+
+        $resolvedExceptions = (clone $query)
+            ->where('e.status', 'resolved')
+            ->count();
+
         $exceptions = (clone $query)
-            ->select(
+            ->select([
                 'e.id',
                 'e.shipment_id',
                 'e.type',
@@ -39,27 +49,17 @@ class ExceptionController extends Controller
                 'e.status',
                 'e.description',
                 'e.created_at',
-                's.tracking_number'
-            )
+                'e.resolved_at',
+                's.tracking_number',
+            ])
             ->orderByDesc('e.created_at')
             ->paginate(10);
-
-        // Statistik mengikuti hak akses pengguna
-        $totalExceptions = (clone $query)
-            ->count('e.id');
-
-        $openExceptions = (clone $query)
-            ->where('e.status', 'open')
-            ->count('e.id');
-
-        $resolvedExceptions = (clone $query)
-            ->where('e.status', 'resolved')
-            ->count('e.id');
 
         return view('exceptions.index', compact(
             'exceptions',
             'totalExceptions',
             'openExceptions',
+            'investigatingExceptions',
             'resolvedExceptions'
         ));
     }

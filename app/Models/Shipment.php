@@ -77,4 +77,9 @@ class Shipment extends Model
     {
         return $this->hasMany(ShipmentException::class);
     }
+
+    public function items(): HasMany
+    {
+        return $this->hasMany(ShipmentItem::class);
+    }
 }

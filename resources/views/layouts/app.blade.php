@@ -343,6 +343,12 @@
 
         @if($isStaff)
 
+            <a href="{{ route('eta-delay.index') }}"
+            class="nav-item {{ request()->routeIs('eta-delay.*') ? 'active' : '' }}">
+                <span class="nav-icon">⏱️</span>
+                <span class="nav-text">ETA & Delay</span>
+            </a>
+
             <a href="{{ route('customers.index') }}"
             class="nav-item {{ request()->routeIs('customers.*') ? 'active' : '' }}">
                 <span class="nav-icon">👥</span>

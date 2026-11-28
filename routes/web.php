@@ -11,6 +11,7 @@ use App\Http\Controllers\LocationController;
 use App\Http\Controllers\ShipmentJourneyController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\UserController;
+use App\Http\Controllers\EtaDelayController;
 
 Route::get('/', function () {
     return redirect()->route('login');
@@ -22,55 +23,55 @@ Route::middleware('guest')->group(function () {
 });
 
 Route::middleware('auth')->group(function () {
-
-    // Semua role yang sudah login
     Route::get('/dashboard', [DashboardController::class, 'index'])
         ->name('dashboard');
 
     Route::post('/logout', [AuthController::class, 'logout'])
         ->name('logout');
 
-    // Admin, Operator, dan Customer dapat melihat shipment.
-    // Pembatasan data Customer dilakukan di ShipmentController.
     Route::get('/tracking', [ShipmentController::class, 'index'])
         ->name('tracking.index');
 
     Route::get('/shipments', [ShipmentController::class, 'index'])
         ->name('shipments.index');
 
+    Route::get('/shipments/create', [ShipmentController::class, 'create'])
+        ->middleware('role:admin,operator')
+        ->name('shipments.create');
+
     Route::get('/shipments/{shipment}', [ShipmentController::class, 'show'])
         ->name('shipments.show');
 
-    // Customer boleh melihat journey shipment miliknya.
-    Route::get(
-        '/shipments/{shipment}/journey',
-        [ShipmentJourneyController::class, 'index']
-    )->name('shipments.journey.index');
+    Route::get('/shipments/{shipment}/journey', [ShipmentJourneyController::class, 'index'])
+        ->name('shipments.journey.index');
 
-    // Hanya Admin yang mengelola akun pengguna.
+    Route::get('/eta-delay', [EtaDelayController::class, 'index'])
+    ->name('eta-delay.index');
+
     Route::middleware('role:admin')->group(function () {
         Route::resource('users', UserController::class)->except(['show']);
     });
 
-    // Admin dan Operator dapat mengelola operasional.
     Route::middleware('role:admin,operator')->group(function () {
-
-        // Shipments
-        Route::get('/shipments/create', [ShipmentController::class, 'create'])
-            ->name('shipments.create');
-
         Route::post('/shipments', [ShipmentController::class, 'store'])
             ->name('shipments.store');
 
         Route::put('/shipments/{shipment}/status', [ShipmentController::class, 'updateStatus'])
             ->name('shipments.status');
 
-        // Exceptions
+        // Exception Management
         Route::get('/exceptions', [ExceptionController::class, 'index'])
             ->name('exceptions.index');
 
-        Route::post('/shipments/{shipment}/exceptions', [ShipmentController::class, 'storeException'])
-            ->name('shipments.exceptions.store');
+        Route::post(
+            '/shipments/{shipment}/exceptions',
+            [ShipmentController::class, 'storeException']
+        )->name('shipments.exceptions.store');
+
+        Route::patch(
+            '/shipments/{shipment}/exceptions/{exception}/investigate',
+            [ShipmentController::class, 'investigateException']
+        )->name('shipments.exceptions.investigate');
 
         Route::patch(
             '/shipments/{shipment}/exceptions/{exception}/resolve',
@@ -81,9 +82,11 @@ Route::middleware('auth')->group(function () {
         Route::get('/reports', [ReportController::class, 'index'])
             ->name('reports.index');
 
-        // Shipment Journey management
-        Route::post('/shipments/{shipment}/journey', [ShipmentJourneyController::class, 'store'])
-            ->name('shipments.journey.store');
+        // Shipment Journey
+        Route::post(
+            '/shipments/{shipment}/journey',
+            [ShipmentJourneyController::class, 'store']
+        )->name('shipments.journey.store');
 
         Route::get(
             '/shipments/{shipment}/journey/{leg}/edit',

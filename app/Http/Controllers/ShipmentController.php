@@ -5,255 +5,390 @@ namespace App\Http\Controllers;
 use App\Models\Shipment;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
-class ShipmentJourneyController extends Controller
+class ShipmentController extends Controller
 {
-    /**
-     * Memastikan Customer hanya melihat shipment miliknya.
-     */
-    private function checkShipmentAccess(Shipment $shipment): void
+    public function index(Request $request)
     {
-        $user = auth()->user();
+        $query = Shipment::with([
+            'sender', 'recipient', 'carrier', 'origin', 'destination',
+        ]);
 
-        if ($user->role?->name !== 'customer') {
-            return;
+        if ($request->filled('search')) {
+            $search = $request->search;
+
+            $query->where(function ($q) use ($search) {
+                $q->where('tracking_number', 'like', "%{$search}%")
+                    ->orWhereHas('sender', function ($sender) use ($search) {
+                        $sender->where('name', 'like', "%{$search}%");
+                    })
+                    ->orWhereHas('recipient', function ($recipient) use ($search) {
+                        $recipient->where('name', 'like', "%{$search}%");
+                    });
+            });
         }
 
-        $customer = $user->customer;
+        if ($request->filled('status')) {
+            $query->where('status', $request->status);
+        }
 
-        abort_unless(
-            $customer &&
-            (
-                (int) $shipment->sender_id === (int) $customer->id ||
-                (int) $shipment->recipient_id === (int) $customer->id
-            ),
-            404
-        );
+        $shipments = $query->latest()->paginate(10)->withQueryString();
+
+        $trackingNumber = trim($request->input('tracking_number', ''));
+        $trackingSearched = $request->filled('tracking_number');
+        $trackedShipment = null;
+        $trackingEvents = collect();
+
+        if ($trackingSearched && $trackingNumber !== '') {
+            $trackedShipment = Shipment::with([
+                'sender', 'recipient', 'carrier', 'origin',
+                'destination', 'items',
+            ])->where('tracking_number', $trackingNumber)->first();
+
+            if ($trackedShipment) {
+                $trackingEvents = DB::table('shipment_events')
+                    ->where('shipment_id', $trackedShipment->id)
+                    ->orderBy('event_time')
+                    ->orderBy('id')
+                    ->get();
+            }
+        }
+
+        return view('shipments.index', compact(
+            'shipments',
+            'trackingNumber',
+            'trackingSearched',
+            'trackedShipment',
+            'trackingEvents'
+        ));
     }
 
-    /**
-     * Menampilkan tahapan perjalanan Shipment.
-     */
-    public function index(Shipment $shipment)
+    public function create()
     {
-        $this->checkShipmentAccess($shipment);
-
-        $legs = DB::table('shipment_legs as legs')
-            ->leftJoin('carriers', 'carriers.id', '=', 'legs.carrier_id')
-            ->join('locations as origin', 'origin.id', '=', 'legs.origin_location_id')
-            ->join('locations as destination', 'destination.id', '=', 'legs.destination_location_id')
-            ->where('legs.shipment_id', $shipment->id)
-            ->select(
-                'legs.*',
-                'carriers.name as carrier_name',
-                'origin.name as origin_name',
-                'origin.address as origin_address',
-                'origin.city as origin_city',
-                'origin.state as origin_state',
-                'origin.country as origin_country',
-                'origin.latitude as origin_latitude',
-                'origin.longitude as origin_longitude',
-                'destination.name as destination_name',
-                'destination.address as destination_address',
-                'destination.city as destination_city',
-                'destination.state as destination_state',
-                'destination.country as destination_country',
-                'destination.latitude as destination_latitude',
-                'destination.longitude as destination_longitude'
-            )
-            ->orderBy('legs.sequence')
-            ->get();
-
-        $locations = DB::table('locations')
-            ->orderBy('name')
-            ->get();
-
+        $customers = DB::table('customers')->orderBy('name')->get();
         $carriers = DB::table('carriers')
             ->where('is_active', true)
             ->orderBy('name')
             ->get();
+        $locations = DB::table('locations')->orderBy('name')->get();
 
-        return view('journeys.index', compact(
-            'shipment',
-            'legs',
-            'locations',
-            'carriers'
+        return view('shipments.create', compact(
+            'customers', 'carriers', 'locations'
         ));
     }
 
-    /**
-     * Menyimpan tahapan perjalanan baru.
-     */
-    public function store(Request $request, Shipment $shipment)
+    public function store(Request $request)
     {
-        $data = $this->validateLeg($request, $shipment);
-
-        $data['shipment_id'] = $shipment->id;
-        $data['created_at'] = now();
-        $data['updated_at'] = now();
-
-        DB::table('shipment_legs')->insert($data);
-
-        return redirect()
-            ->route('shipments.journey.index', $shipment)
-            ->with('success', 'Journey stage successfully added.');
-    }
-
-    /**
-     * Menampilkan form edit tahapan perjalanan.
-     */
-    public function edit(Shipment $shipment, $leg)
-    {
-        $leg = DB::table('shipment_legs')
-            ->where('shipment_id', $shipment->id)
-            ->where('id', $leg)
-            ->first();
-
-        abort_if(!$leg, 404);
-
-        $locations = DB::table('locations')
-            ->orderBy('name')
-            ->get();
-
-        $carriers = DB::table('carriers')
-            ->where('is_active', true)
-            ->orderBy('name')
-            ->get();
-
-        $editing = true;
-
-        return view('journeys.edit', compact(
-            'shipment',
-            'leg',
-            'locations',
-            'carriers',
-            'editing'
-        ));
-    }
-
-    /**
-     * Memperbarui tahapan perjalanan.
-     */
-    public function update(Request $request, Shipment $shipment, $leg)
-    {
-        $existingLeg = DB::table('shipment_legs')
-            ->where('shipment_id', $shipment->id)
-            ->where('id', $leg)
-            ->first();
-
-        abort_if(!$existingLeg, 404);
-
-        $data = $this->validateLeg(
-            $request,
-            $shipment,
-            $existingLeg->id
-        );
-
-        $data['updated_at'] = now();
-
-        DB::table('shipment_legs')
-            ->where('id', $existingLeg->id)
-            ->where('shipment_id', $shipment->id)
-            ->update($data);
-
-        return redirect()
-            ->route('shipments.journey.index', $shipment)
-            ->with('success', 'Journey stage successfully updated.');
-    }
-
-    /**
-     * Menghapus tahapan perjalanan.
-     */
-    public function destroy(Shipment $shipment, $leg)
-    {
-        $existingLeg = DB::table('shipment_legs')
-            ->where('shipment_id', $shipment->id)
-            ->where('id', $leg)
-            ->first();
-
-        abort_if(!$existingLeg, 404);
-
-        DB::table('shipment_legs')
-            ->where('id', $existingLeg->id)
-            ->where('shipment_id', $shipment->id)
-            ->delete();
-
-        return redirect()
-            ->route('shipments.journey.index', $shipment)
-            ->with('success', 'Journey stage successfully deleted.');
-    }
-
-    /**
-     * Validasi data tahapan perjalanan.
-     */
-    private function validateLeg(
-        Request $request,
-        Shipment $shipment,
-        ?int $legId = null
-    ): array {
-        return $request->validate([
-            'sequence' => [
-                'required',
-                'integer',
-                'min:1',
-                Rule::unique('shipment_legs', 'sequence')
-                    ->where('shipment_id', $shipment->id)
-                    ->ignore($legId),
+        $data = $request->validate([
+            'sender_id' => ['required', 'exists:customers,id'],
+            'recipient_id' => [
+                'required', 'different:sender_id', 'exists:customers,id',
             ],
-
-            'transport_mode' => [
-                'required',
-                Rule::in(['land', 'sea', 'air']),
-            ],
-
-            'carrier_id' => [
-                'nullable',
-                'exists:carriers,id',
-            ],
-
-            'origin_location_id' => [
-                'required',
-                'exists:locations,id',
-            ],
-
+            'carrier_id' => ['nullable', 'exists:carriers,id'],
+            'origin_location_id' => ['required', 'exists:locations,id'],
             'destination_location_id' => [
-                'required',
-                'different:origin_location_id',
-                'exists:locations,id',
+                'required', 'different:origin_location_id', 'exists:locations,id',
             ],
+            'transport_mode' => ['required', 'string', 'max:50'],
+            'package_description' => ['nullable', 'string'],
+            'weight' => ['nullable', 'numeric', 'min:0'],
+            'declared_value' => ['nullable', 'numeric', 'min:0'],
+            'currency' => ['required', 'string', 'size:3'],
+            'shipped_at' => ['nullable', 'date'],
+            'estimated_delivery_at' => ['nullable', 'date'],
+            'items' => ['required', 'array', 'min:1'],
+            'items.*.item_name' => ['required', 'string', 'max:255'],
+            'items.*.cargo_type' => ['nullable', 'string', 'max:255'],
+            'items.*.description' => ['nullable', 'string'],
+            'items.*.quantity' => ['required', 'integer', 'min:1'],
+            'items.*.weight' => ['nullable', 'numeric', 'min:0'],
+            'items.*.volume' => ['nullable', 'numeric', 'min:0'],
+        ]);
 
+        $shipment = DB::transaction(function () use ($data) {
+            do {
+                $trackingNumber = 'CT-' . now()->format('Ymd')
+                    . '-' . Str::upper(Str::random(6));
+            } while (Shipment::where('tracking_number', $trackingNumber)->exists());
+
+            $totalWeight = collect($data['items'])->sum(function ($item) {
+                return (float) ($item['weight'] ?? 0) * (int) $item['quantity'];
+            });
+
+            $itemDescriptions = collect($data['items'])->map(function ($item) {
+                return $item['item_name'] . ' (Qty: ' . $item['quantity'] . ')';
+            })->implode(', ');
+
+            $shipment = Shipment::create([
+                'tracking_number' => $trackingNumber,
+                'sender_id' => $data['sender_id'],
+                'recipient_id' => $data['recipient_id'],
+                'carrier_id' => $data['carrier_id'] ?? null,
+                'origin_location_id' => $data['origin_location_id'],
+                'destination_location_id' => $data['destination_location_id'],
+                'transport_mode' => $data['transport_mode'],
+                'status' => 'CREATED',
+                'package_description' => $data['package_description'] ?? $itemDescriptions,
+                'weight' => $data['weight'] ?? $totalWeight,
+                'declared_value' => $data['declared_value'] ?? null,
+                'currency' => strtoupper($data['currency']),
+                'shipped_at' => $data['shipped_at'] ?? null,
+                'estimated_delivery_at' => $data['estimated_delivery_at'] ?? null,
+            ]);
+
+            foreach ($data['items'] as $item) {
+                $shipment->items()->create([
+                    'item_name' => $item['item_name'],
+                    'cargo_type' => $item['cargo_type'] ?? null,
+                    'description' => $item['description'] ?? null,
+                    'quantity' => $item['quantity'],
+                    'weight' => $item['weight'] ?? null,
+                    'volume' => $item['volume'] ?? null,
+                ]);
+            }
+
+            DB::table('shipment_events')->insert([
+                'shipment_id' => $shipment->id,
+                'shipment_leg_id' => null,
+                'location_id' => $data['origin_location_id'],
+                'updated_by' => auth()->id(),
+                'status' => 'CREATED',
+                'description' => 'Shipment successfully created.',
+                'event_time' => now(),
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+
+            return $shipment;
+        });
+
+        return redirect()->route('shipments.show', $shipment)
+            ->with('success', 'Shipment berhasil ditambahkan. Tracking Number: '
+                . $shipment->tracking_number);
+    }
+
+    public function show(Shipment $shipment)
+    {
+        $shipment->load([
+            'sender', 'recipient', 'carrier', 'origin', 'destination',
+            'legs', 'events.location', 'events.updatedBy', 'exceptions', 'items',
+        ]);
+
+        $statusTransitions = [
+            'CREATED' => ['BOOKED', 'CANCELLED'],
+            'BOOKED' => ['PICKED_UP', 'CANCELLED'],
+            'PICKED_UP' => ['IN_TRANSIT', 'DELAYED'],
+            'IN_TRANSIT' => ['DELAYED', 'DELIVERED'],
+            'DELAYED' => ['IN_TRANSIT', 'DELIVERED'],
+            'DELIVERED' => [],
+            'CANCELLED' => [],
+        ];
+
+        $currentStatus = strtoupper($shipment->status);
+        $allowedNextStatuses = $statusTransitions[$currentStatus] ?? [];
+        $locations = \App\Models\Location::orderBy('name')->get();
+
+        return view('shipments.show', compact(
+            'shipment', 'allowedNextStatuses', 'locations'
+        ));
+    }
+
+    public function updateStatus(Request $request, Shipment $shipment)
+    {
+        $data = $request->validate([
             'status' => [
                 'required',
                 Rule::in([
-                    'pending',
-                    'in_transit',
-                    'completed',
-                    'delayed',
+                    'CREATED', 'BOOKED', 'PICKED_UP', 'IN_TRANSIT',
+                    'DELAYED', 'DELIVERED', 'CANCELLED',
                 ]),
             ],
-
-            'scheduled_departure_at' => [
-                'nullable',
-                'date',
-            ],
-
-            'actual_departure_at' => [
-                'nullable',
-                'date',
-            ],
-
-            'scheduled_arrival_at' => [
-                'nullable',
-                'date',
-                'after_or_equal:scheduled_departure_at',
-            ],
-
-            'actual_arrival_at' => [
-                'nullable',
-                'date',
-                'after_or_equal:actual_departure_at',
-            ],
+            'description' => ['nullable', 'string', 'max:1000'],
         ]);
+
+        DB::transaction(function () use ($data, $shipment) {
+            $updates = [
+                'status' => $data['status'],
+                'updated_at' => now(),
+            ];
+
+            if ($data['status'] === 'PICKED_UP' && !$shipment->shipped_at) {
+                $updates['shipped_at'] = now();
+            }
+
+            if ($data['status'] === 'DELIVERED') {
+                $updates['delivered_at'] = now();
+            }
+
+            $shipment->update($updates);
+
+            DB::table('shipment_events')->insert([
+                'shipment_id' => $shipment->id,
+                'shipment_leg_id' => null,
+                'location_id' => null,
+                'updated_by' => auth()->id(),
+                'status' => $data['status'],
+                'description' => $data['description']
+                    ?? 'Shipment status updated to ' . $data['status'],
+                'event_time' => now(),
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        });
+
+        return redirect()->route('shipments.show', $shipment)
+            ->with('success', 'Status shipment berhasil diperbarui.');
+    }
+
+    public function storeException(Request $request, Shipment $shipment)
+    {
+        $data = $request->validate([
+            'type' => [
+                'required',
+                Rule::in([
+                    'CUSTOMS_HOLD',
+                    'WEATHER_DELAY',
+                    'PORT_CONGESTION',
+                    'DAMAGED',
+                    'MISROUTED',
+                    'DOCUMENTATION_ISSUE',
+                ]),
+            ],
+            'severity' => [
+                'required',
+                Rule::in(['low', 'medium', 'high', 'critical']),
+            ],
+            'description' => ['required', 'string', 'max:2000'],
+        ]);
+
+        DB::transaction(function () use ($data, $shipment) {
+            $now = now();
+
+            $eventId = DB::table('shipment_events')->insertGetId([
+                'shipment_id' => $shipment->id,
+                'shipment_leg_id' => null,
+                'location_id' => null,
+                'updated_by' => auth()->id(),
+                'status' => $shipment->status,
+                'description' => 'Shipment exception reported: ' . $data['description'],
+                'event_time' => $now,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]);
+
+            DB::table('shipment_exceptions')->insert([
+                'shipment_id' => $shipment->id,
+                'shipment_event_id' => $eventId,
+                'type' => $data['type'],
+                'severity' => $data['severity'],
+                'status' => 'open',
+                'description' => $data['description'],
+                'resolved_by' => null,
+                'resolved_at' => null,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]);
+        });
+
+        return redirect()->route('shipments.show', $shipment)
+            ->with('success', 'Shipment exception berhasil ditambahkan.');
+    }
+
+    public function investigateException(
+        Request $request,
+        Shipment $shipment,
+        $exception
+    ) {
+        $exceptionRecord = DB::table('shipment_exceptions')
+            ->where('id', $exception)
+            ->where('shipment_id', $shipment->id)
+            ->first();
+
+        abort_if(!$exceptionRecord, 404);
+
+        if ($exceptionRecord->status !== 'open') {
+            return back()->withErrors([
+                'exception' => 'Hanya exception berstatus OPEN yang dapat mulai ditangani.',
+            ]);
+        }
+
+        DB::transaction(function () use ($exceptionRecord, $shipment) {
+            $now = now();
+
+            DB::table('shipment_exceptions')
+                ->where('id', $exceptionRecord->id)
+                ->where('shipment_id', $shipment->id)
+                ->update([
+                    'status' => 'investigating',
+                    'updated_at' => $now,
+                ]);
+
+            DB::table('shipment_events')->insert([
+                'shipment_id' => $shipment->id,
+                'shipment_leg_id' => null,
+                'location_id' => null,
+                'updated_by' => auth()->id(),
+                'status' => $shipment->status,
+                'description' => 'Shipment exception is now under investigation: '
+                    . $exceptionRecord->description,
+                'event_time' => $now,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]);
+        });
+
+        return redirect()->route('shipments.show', $shipment)
+            ->with('success', 'Exception berhasil diubah menjadi INVESTIGATING.');
+    }
+
+    public function resolveException(
+        Request $request,
+        Shipment $shipment,
+        $exception
+    ) {
+        $exceptionRecord = DB::table('shipment_exceptions')
+            ->where('id', $exception)
+            ->where('shipment_id', $shipment->id)
+            ->first();
+
+        abort_if(!$exceptionRecord, 404);
+
+        if ($exceptionRecord->status !== 'investigating') {
+            return back()->withErrors([
+                'exception' => 'Exception harus berstatus INVESTIGATING sebelum diselesaikan.',
+            ]);
+        }
+
+        DB::transaction(function () use ($exceptionRecord, $shipment) {
+            $now = now();
+
+            DB::table('shipment_exceptions')
+                ->where('id', $exceptionRecord->id)
+                ->where('shipment_id', $shipment->id)
+                ->update([
+                    'status' => 'resolved',
+                    'resolved_by' => auth()->id(),
+                    'resolved_at' => $now,
+                    'updated_at' => $now,
+                ]);
+
+            DB::table('shipment_events')->insert([
+                'shipment_id' => $shipment->id,
+                'shipment_leg_id' => null,
+                'location_id' => null,
+                'updated_by' => auth()->id(),
+                'status' => $shipment->status,
+                'description' => 'Shipment exception resolved: '
+                    . $exceptionRecord->description,
+                'event_time' => $now,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]);
+        });
+
+        return redirect()->route('shipments.show', $shipment)
+            ->with('success', 'Shipment exception berhasil diselesaikan.');
     }
 }

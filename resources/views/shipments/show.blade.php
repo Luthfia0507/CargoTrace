@@ -1,4 +1,3 @@
-
 @extends('layouts.app')
 
 @section('title', 'Detail Pengiriman')
@@ -216,6 +215,14 @@
         background: #318c72;
     }
 
+    .shipment-detail-page .btn-warning {
+        background: #d99b35;
+    }
+
+    .shipment-detail-page .btn-warning:hover {
+        background: #bd8122;
+    }
+
     .shipment-detail-page .timeline {
         border-left: 2px solid #dceefa;
         margin-left: 9px;
@@ -287,12 +294,14 @@
     }
 
     .shipment-detail-page .exception-status {
+        display: inline-block;
         font-size: 9px;
         font-weight: 900;
         border-radius: 20px;
         padding: 5px 9px;
         background: #ffe5d8;
         color: #c76d4c;
+        white-space: nowrap;
     }
 
     .shipment-detail-page .resolved {
@@ -300,11 +309,17 @@
         color: #278a69;
     }
 
+    .shipment-detail-page .investigating {
+        background: #fff1c9;
+        color: #a8791e;
+    }
+
     .shipment-detail-page .exception-head {
         display: flex;
         justify-content: space-between;
         gap: 10px;
         align-items: center;
+        flex-wrap: wrap;
     }
 
     .shipment-detail-page .resolve-form {
@@ -371,7 +386,6 @@
 @section('content')
 
 @php
-    // Terjemahan status pengiriman untuk tampilan saja.
     $statusLabels = [
         'created' => 'Dibuat',
         'booked' => 'Dipesan',
@@ -382,21 +396,21 @@
         'cancelled' => 'Dibatalkan',
     ];
 
-    // Terjemahan jenis pengecualian.
     $exceptionTypeLabels = [
         'customs_hold' => 'Tertahan di Bea Cukai',
         'weather_delay' => 'Keterlambatan Akibat Cuaca',
+        'port_congestion' => 'Kepadatan Pelabuhan',
+        'damaged' => 'Barang Rusak',
+        'misrouted' => 'Salah Rute Pengiriman',
         'documentation_issue' => 'Masalah Dokumen',
-        'other' => 'Lainnya',
     ];
 
-    // Terjemahan status pengecualian.
     $exceptionStatusLabels = [
-        'open' => 'Belum Diselesaikan',
+        'open' => 'Belum Ditangani',
+        'investigating' => 'Sedang Ditangani',
         'resolved' => 'Selesai',
     ];
 
-    // Terjemahan tingkat keparahan.
     $severityLabels = [
         'low' => 'Rendah',
         'medium' => 'Sedang',
@@ -404,7 +418,6 @@
         'critical' => 'Kritis',
     ];
 
-    // Terjemahan moda transportasi yang umum digunakan.
     $transportModeLabels = [
         'air' => 'Udara',
         'sea' => 'Laut',
@@ -412,6 +425,9 @@
         'road' => 'Darat',
         'rail' => 'Kereta',
     ];
+
+    $isOperator = auth()->user()->role
+        && in_array(auth()->user()->role->name, ['admin', 'operator']);
 @endphp
 
 <div class="shipment-detail-page">
@@ -430,8 +446,8 @@
             <div class="tracking">{{ $shipment->tracking_number }}</div>
 
             <a href="{{ route('shipments.journey.index', $shipment) }}"
-            class="journey-btn">
-                <span>✈</span> Shipment Journey
+               class="journey-btn">
+                ✈ Shipment Journey
             </a>
         </div>
     </div>
@@ -446,6 +462,7 @@
         </div>
     @endif
 
+    {{-- RINGKASAN PENGIRIMAN --}}
     <div class="panel">
         <h2>Ringkasan Pengiriman</h2>
 
@@ -498,7 +515,9 @@
             <div>
                 <span class="info-label">Perkiraan Tanggal Tiba</span>
                 <div class="info-value">
-                    {{ $shipment->estimated_delivery_at ? \Carbon\Carbon::parse($shipment->estimated_delivery_at)->locale('id')->translatedFormat('d M Y') : 'Belum Ditentukan' }}
+                    {{ $shipment->estimated_delivery_at
+                        ? \Carbon\Carbon::parse($shipment->estimated_delivery_at)->locale('id')->translatedFormat('d M Y')
+                        : 'Belum Ditentukan' }}
                 </div>
             </div>
 
@@ -510,14 +529,18 @@
             <div>
                 <span class="info-label">Nilai Barang</span>
                 <div class="info-value">
-                    {{ $shipment->declared_value !== null ? number_format((float) $shipment->declared_value, 2) . ' ' . $shipment->currency : '-' }}
+                    {{ $shipment->declared_value !== null
+                        ? number_format((float) $shipment->declared_value, 2) . ' ' . $shipment->currency
+                        : '-' }}
                 </div>
             </div>
 
             <div>
                 <span class="info-label">Tanggal Diterima</span>
                 <div class="info-value">
-                    {{ $shipment->delivered_at ? \Carbon\Carbon::parse($shipment->delivered_at)->locale('id')->translatedFormat('d M Y H:i') : '-' }}
+                    {{ $shipment->delivered_at
+                        ? \Carbon\Carbon::parse($shipment->delivered_at)->locale('id')->translatedFormat('d M Y H:i')
+                        : '-' }}
                 </div>
             </div>
 
@@ -528,7 +551,78 @@
         </div>
     </div>
 
-    @if(auth()->user()->role && in_array(auth()->user()->role->name, ['admin', 'operator']))
+    {{-- DAFTAR BARANG --}}
+    <div class="panel">
+        <h2>Daftar Barang Pengiriman</h2>
+
+        @if($shipment->items->isNotEmpty())
+            <div style="overflow-x:auto;">
+                <table style="width:100%; border-collapse:collapse; font-size:12px;">
+                    <thead>
+                        <tr style="background:#f2f9ff; color:#58778f;">
+                            <th style="padding:12px; text-align:left;">Nama Barang</th>
+                            <th style="padding:12px; text-align:left;">Jenis</th>
+                            <th style="padding:12px; text-align:center;">Jumlah</th>
+                            <th style="padding:12px; text-align:center;">Berat / Unit</th>
+                            <th style="padding:12px; text-align:center;">Total Berat</th>
+                            <th style="padding:12px; text-align:center;">Volume / Unit</th>
+                        </tr>
+                    </thead>
+
+                    <tbody>
+                        @foreach($shipment->items as $item)
+                            <tr style="border-bottom:1px solid #edf3f8;">
+                                <td style="padding:12px;">
+                                    <strong>{{ $item->item_name }}</strong>
+
+                                    @if($item->description)
+                                        <div style="color:#829db1; margin-top:4px;">
+                                            {{ $item->description }}
+                                        </div>
+                                    @endif
+                                </td>
+
+                                <td style="padding:12px;">{{ $item->cargo_type ?? '-' }}</td>
+
+                                <td style="padding:12px; text-align:center;">
+                                    {{ $item->quantity }}
+                                </td>
+
+                                <td style="padding:12px; text-align:center;">
+                                    {{ $item->weight !== null ? number_format((float) $item->weight, 2) . ' KG' : '-' }}
+                                </td>
+
+                                <td style="padding:12px; text-align:center; font-weight:800; color:#218fc5;">
+                                    {{ $item->weight !== null
+                                        ? number_format((float) $item->weight * $item->quantity, 2) . ' KG'
+                                        : '-' }}
+                                </td>
+
+                                <td style="padding:12px; text-align:center;">
+                                    {{ $item->volume !== null ? number_format((float) $item->volume, 3) . ' m³' : '-' }}
+                                </td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+
+            <div style="margin-top:15px; padding:13px 16px; background:#f2f9ff; border-radius:11px; display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px;">
+                <span style="font-size:12px; color:#58778f; font-weight:800;">
+                    Total Berat Pengiriman
+                </span>
+
+                <strong style="font-size:14px; color:#218fc5;">
+                    {{ number_format((float) $shipment->weight, 2) }} KG
+                </strong>
+            </div>
+        @else
+            <p class="empty">Belum ada daftar barang untuk pengiriman ini.</p>
+        @endif
+    </div>
+
+    {{-- UPDATE STATUS SHIPMENT --}}
+    @if($isOperator)
         @if(count($allowedNextStatuses) > 0)
             <div class="panel">
                 <h2>Perbarui Status Pengiriman</h2>
@@ -564,11 +658,14 @@
 
                         <div class="field full">
                             <label>Deskripsi Aktivitas</label>
-                            <textarea name="description" placeholder="Jelaskan perkembangan pengiriman..."></textarea>
+                            <textarea name="description"
+                                placeholder="Jelaskan perkembangan pengiriman..."></textarea>
                         </div>
 
                         <div class="field full">
-                            <button class="btn" type="submit">Simpan Perubahan Status</button>
+                            <button class="btn" type="submit">
+                                Simpan Perubahan Status
+                            </button>
                         </div>
                     </div>
                 </form>
@@ -577,12 +674,14 @@
             <div class="panel">
                 <h2>Status Pengiriman</h2>
                 <p class="empty">
-                    Pengiriman ini telah mencapai status akhir. Tidak ada perubahan status lebih lanjut yang diizinkan.
+                    Pengiriman ini telah mencapai status akhir.
+                    Tidak ada perubahan status lebih lanjut yang diizinkan.
                 </p>
             </div>
         @endif
     @endif
 
+    {{-- RIWAYAT PELACAKAN --}}
     <div class="panel">
         <h2>Riwayat Pelacakan</h2>
 
@@ -592,7 +691,9 @@
                     <strong>
                         {{ $statusLabels[strtolower($event->status)] ?? ucwords(str_replace('_', ' ', $event->status)) }}
                     </strong>
+
                     <p>{{ $event->description ?? 'Aktivitas pengiriman tercatat.' }}</p>
+
                     <small>
                         {{ \Carbon\Carbon::parse($event->event_time)->locale('id')->translatedFormat('d M Y, H:i') }}
                         · {{ $event->location->name ?? 'Lokasi tidak dicantumkan' }}
@@ -605,53 +706,92 @@
         @endforelse
     </div>
 
+    {{-- EXCEPTION MANAGEMENT --}}
     <div class="panel">
         <h2>Kendala Pengiriman</h2>
 
         @forelse($shipment->exceptions as $exception)
+            @php
+                $exceptionStatus = strtolower($exception->status);
+                $exceptionType = strtolower($exception->type);
+                $exceptionSeverity = strtolower($exception->severity);
+            @endphp
+
             <div class="exception">
                 <div class="exception-head">
                     <strong>
-                        {{ $exceptionTypeLabels[strtolower($exception->type)] ?? ucwords(str_replace('_', ' ', $exception->type)) }}
+                        {{ $exceptionTypeLabels[$exceptionType] ?? ucwords(str_replace('_', ' ', $exceptionType)) }}
                     </strong>
 
-                    <span class="exception-status {{ $exception->status === 'resolved' ? 'resolved' : '' }}">
-                        {{ $exceptionStatusLabels[strtolower($exception->status)] ?? strtoupper($exception->status) }}
+                    <span class="exception-status
+                        {{ $exceptionStatus === 'resolved' ? 'resolved' : '' }}
+                        {{ $exceptionStatus === 'investigating' ? 'investigating' : '' }}">
+                        {{ $exceptionStatusLabels[$exceptionStatus] ?? strtoupper($exceptionStatus) }}
                         ·
-                        {{ $severityLabels[strtolower($exception->severity)] ?? strtoupper($exception->severity) }}
+                        {{ $severityLabels[$exceptionSeverity] ?? strtoupper($exceptionSeverity) }}
                     </span>
                 </div>
 
                 <p>{{ $exception->description }}</p>
 
                 <small>
-                    @if($exception->resolved_at)
-                        Diselesaikan pada
-                        {{ \Carbon\Carbon::parse($exception->resolved_at)->locale('id')->translatedFormat('d M Y H:i') }}
-                        oleh {{ $exception->resolvedBy->name ?? 'Pengguna' }}
-                    @else
-                        Menunggu penyelesaian
-                    @endif
+                    Terdeteksi pada
+                    {{ \Carbon\Carbon::parse($exception->created_at)->locale('id')->translatedFormat('d M Y, H:i') }}
                 </small>
 
-                @if($exception->status === 'open' && auth()->user()->role && in_array(auth()->user()->role->name, ['admin', 'operator']))
+                @if($exception->status === 'resolved')
+                    <br>
+                    <small>
+                        Diselesaikan pada
+                        {{ $exception->resolved_at
+                            ? \Carbon\Carbon::parse($exception->resolved_at)->locale('id')->translatedFormat('d M Y, H:i')
+                            : '-' }}
+                        oleh {{ $exception->resolvedBy->name ?? 'Pengguna' }}
+                    </small>
+                @elseif($exception->status === 'investigating')
+                    <br>
+                    <small>Kendala sedang dalam proses penanganan.</small>
+                @else
+                    <br>
+                    <small>Kendala belum mulai ditangani.</small>
+                @endif
+
+                @if($isOperator && $exceptionStatus === 'open')
                     <form class="resolve-form"
-                        action="{{ route('shipments.exceptions.resolve', [$shipment, $exception]) }}"
+                        action="{{ route('shipments.exceptions.investigate', [$shipment, $exception->id]) }}"
                         method="POST">
                         @csrf
                         @method('PATCH')
-                        <button class="btn btn-green" type="submit">Tandai Selesai</button>
+
+                        <button class="btn btn-warning" type="submit">
+                            Mulai Penanganan
+                        </button>
+                    </form>
+                @elseif($isOperator && $exceptionStatus === 'investigating')
+                    <form class="resolve-form"
+                        action="{{ route('shipments.exceptions.resolve', [$shipment, $exception->id]) }}"
+                        method="POST">
+                        @csrf
+                        @method('PATCH')
+
+                        <button class="btn btn-green" type="submit">
+                            Tandai Selesai
+                        </button>
                     </form>
                 @endif
             </div>
         @empty
-            <p class="empty">Belum ada kendala yang tercatat untuk pengiriman ini.</p>
+            <p class="empty">
+                Belum ada kendala yang tercatat untuk pengiriman ini.
+            </p>
         @endforelse
 
-        @if(auth()->user()->role && in_array(auth()->user()->role->name, ['admin', 'operator']))
-            <h2 style="margin-top: 25px;">Laporkan Kendala Baru</h2>
+        {{-- FORM LAPOR KENDALA --}}
+        @if($isOperator)
+            <h2 style="margin-top:25px;">Laporkan Kendala Baru</h2>
 
-            <form action="{{ route('shipments.exceptions.store', $shipment) }}" method="POST">
+            <form action="{{ route('shipments.exceptions.store', $shipment) }}"
+                method="POST">
                 @csrf
 
                 <div class="form-grid">
@@ -659,10 +799,12 @@
                         <label>Jenis Kendala</label>
                         <select name="type" required>
                             <option value="">Pilih jenis kendala</option>
-                            <option value="customs_hold">Tertahan di Bea Cukai</option>
-                            <option value="weather_delay">Keterlambatan Akibat Cuaca</option>
-                            <option value="documentation_issue">Masalah Dokumen</option>
-                            <option value="other">Lainnya</option>
+                            <option value="CUSTOMS_HOLD">Tertahan di Bea Cukai</option>
+                            <option value="WEATHER_DELAY">Keterlambatan Akibat Cuaca</option>
+                            <option value="PORT_CONGESTION">Kepadatan Pelabuhan</option>
+                            <option value="DAMAGED">Barang Rusak</option>
+                            <option value="MISROUTED">Salah Rute Pengiriman</option>
+                            <option value="DOCUMENTATION_ISSUE">Masalah Dokumen</option>
                         </select>
                     </div>
 
@@ -678,11 +820,14 @@
 
                     <div class="field full">
                         <label>Deskripsi Kendala</label>
-                        <textarea name="description" required placeholder="Jelaskan kendala yang terjadi..."></textarea>
+                        <textarea name="description" required
+                            placeholder="Jelaskan kendala yang terjadi..."></textarea>
                     </div>
 
                     <div class="field full">
-                        <button type="submit" class="btn">Laporkan Kendala</button>
+                        <button type="submit" class="btn">
+                            Laporkan Kendala
+                        </button>
                     </div>
                 </div>
             </form>

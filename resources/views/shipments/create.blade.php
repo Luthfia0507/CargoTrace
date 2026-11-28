@@ -69,6 +69,7 @@
         display: flex;
         flex-direction: column;
         gap: 7px;
+        min-width: 0;
     }
 
     .create-shipment-page .field.full {
@@ -93,6 +94,7 @@
         font-family: inherit;
         font-size: 12px;
         outline: none;
+        box-sizing: border-box;
     }
 
     .create-shipment-page input:focus,
@@ -125,6 +127,67 @@
         margin-bottom: 20px;
         font-size: 12px;
         font-weight: 800;
+    }
+
+    .create-shipment-page .item-card {
+        border: 1px solid #e1edf6;
+        background: #fbfdff;
+        padding: 20px;
+        border-radius: 15px;
+        margin-bottom: 15px;
+    }
+
+    .create-shipment-page .item-card-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 17px;
+    }
+
+    .create-shipment-page .item-card-header strong {
+        color: #269ed9;
+        font-size: 13px;
+    }
+
+    .create-shipment-page .btn-add-item {
+        border: 1px dashed #58bdeb;
+        color: #269ed9;
+        background: #f2faff;
+        padding: 11px 16px;
+        border-radius: 10px;
+        font-family: inherit;
+        font-size: 12px;
+        font-weight: 900;
+        cursor: pointer;
+        margin-top: 3px;
+    }
+
+    .create-shipment-page .btn-remove-item {
+        border: none;
+        background: #fff0f0;
+        color: #d65d68;
+        padding: 7px 11px;
+        border-radius: 8px;
+        font-size: 11px;
+        font-weight: 900;
+        cursor: pointer;
+    }
+
+    .create-shipment-page .unit-input {
+        display: grid;
+        grid-template-columns: 1fr 105px;
+        gap: 8px;
+    }
+
+    .create-shipment-page .unit-input input,
+    .create-shipment-page .unit-input select {
+        min-width: 0;
+    }
+
+    .create-shipment-page .field-note {
+        color: #829db1;
+        font-size: 10px;
+        line-height: 1.5;
     }
 
     .create-shipment-page .form-actions {
@@ -194,7 +257,7 @@
 
     <div class="heading">
         <h1>Create New Shipment 📦</h1>
-        <p>Masukkan informasi pengiriman baru untuk mulai memantau perjalanan barang anda!.</p>
+        <p>Masukkan informasi pengiriman baru untuk mulai memantau perjalanan barang anda.</p>
     </div>
 
     <div class="form-panel">
@@ -210,9 +273,10 @@
             </div>
         @endif
 
-        <form action="{{ route('shipments.store') }}" method="POST">
+        <form id="shipment-form" action="{{ route('shipments.store') }}" method="POST">
             @csrf
 
+            {{-- SHIPMENT PARTIES --}}
             <div class="form-section">
                 <h3>👥 Shipment Parties</h3>
 
@@ -251,6 +315,7 @@
                 </div>
             </div>
 
+            {{-- ROUTE INFORMATION --}}
             <div class="form-section">
                 <h3>🌍 Route Information</h3>
 
@@ -331,36 +396,149 @@
                 </div>
             </div>
 
+            {{-- PACKAGE ITEMS --}}
             <div class="form-section">
                 <h3>📦 Package Information</h3>
 
+                <div id="items-container">
+                    @php
+                        $oldItems = old('items', [
+                            [
+                                'item_name' => '',
+                                'cargo_type' => '',
+                                'description' => '',
+                                'quantity' => 1,
+                                'weight' => '',
+                                'weight_unit' => 'kg',
+                                'volume' => '',
+                            ]
+                        ]);
+                    @endphp
+
+                    @foreach($oldItems as $index => $item)
+                        <div class="item-card">
+                            <div class="item-card-header">
+                                <strong class="item-title">Item {{ $index + 1 }}</strong>
+
+                                @if($index > 0)
+                                    <button type="button" class="btn-remove-item">Remove</button>
+                                @endif
+                            </div>
+
+                            <div class="form-grid">
+                                <div class="field">
+                                    <label>Nama Barang<span class="required">*</span></label>
+                                    <input
+                                        type="text"
+                                        name="items[{{ $index }}][item_name]"
+                                        value="{{ $item['item_name'] ?? '' }}"
+                                        placeholder="Contoh: Electronic Equipment"
+                                        required
+                                    >
+                                    @error("items.$index.item_name")
+                                        <span class="error">{{ $message }}</span>
+                                    @enderror
+                                </div>
+
+                                <div class="field">
+                                    <label>Jenis Muatan</label>
+                                    <input
+                                        type="text"
+                                        name="items[{{ $index }}][cargo_type]"
+                                        value="{{ $item['cargo_type'] ?? '' }}"
+                                        placeholder="Contoh: Electronics"
+                                    >
+                                    @error("items.$index.cargo_type")
+                                        <span class="error">{{ $message }}</span>
+                                    @enderror
+                                </div>
+
+                                <div class="field full">
+                                    <label>Deskripsi Barang</label>
+                                    <textarea
+                                        name="items[{{ $index }}][description]"
+                                        placeholder="Keterangan tambahan barang..."
+                                    >{{ $item['description'] ?? '' }}</textarea>
+                                    @error("items.$index.description")
+                                        <span class="error">{{ $message }}</span>
+                                    @enderror
+                                </div>
+
+                                <div class="field">
+                                    <label>Jumlah<span class="required">*</span></label>
+                                    <input
+                                        type="number"
+                                        name="items[{{ $index }}][quantity]"
+                                        min="1"
+                                        step="1"
+                                        value="{{ $item['quantity'] ?? 1 }}"
+                                        required
+                                    >
+                                    @error("items.$index.quantity")
+                                        <span class="error">{{ $message }}</span>
+                                    @enderror
+                                </div>
+
+                                <div class="field">
+                                    <label>Berat per Unit</label>
+                                    <div class="unit-input">
+                                        <input
+                                            type="number"
+                                            name="items[{{ $index }}][weight]"
+                                            class="weight-input"
+                                            min="0"
+                                            step="any"
+                                            value="{{ $item['weight'] ?? '' }}"
+                                            placeholder="Contoh: 250"
+                                        >
+
+                                        <select class="weight-unit">
+                                            <option value="kg" @selected(($item['weight_unit'] ?? 'kg') == 'kg')>KG</option>
+                                            <option value="g" @selected(($item['weight_unit'] ?? 'kg') == 'g')>Gram</option>
+                                        </select>
+                                    </div>
+                                    <span class="field-note">Berat satu unit barang. Sistem menghitung total berdasarkan jumlah.</span>
+                                    @error("items.$index.weight")
+                                        <span class="error">{{ $message }}</span>
+                                    @enderror
+                                </div>
+
+                                <div class="field">
+                                    <label>Volume per Unit (m³)</label>
+                                    <input
+                                        type="number"
+                                        name="items[{{ $index }}][volume]"
+                                        min="0"
+                                        step="any"
+                                        value="{{ $item['volume'] ?? '' }}"
+                                        placeholder="Contoh: 0.025"
+                                    >
+                                    <span class="field-note">Volume satu unit barang. Sistem menghitung total berdasarkan jumlah.</span>
+                                    @error("items.$index.volume")
+                                        <span class="error">{{ $message }}</span>
+                                    @enderror
+                                </div>
+                            </div>
+                        </div>
+                    @endforeach
+                </div>
+
+                <button type="button" class="btn-add-item" id="add-item">
+                    + Add Another Item
+                </button>
+
+                @error('items')
+                    <div class="error" style="margin-top: 10px;">
+                        {{ $message }}
+                    </div>
+                @enderror
+            </div>
+
+            {{-- DECLARED VALUE --}}
+            <div class="form-section">
+                <h3>💰 Shipment Value</h3>
+
                 <div class="form-grid">
-                    <div class="field full">
-                        <label>Deskripsi Barang</label>
-                        <textarea
-                            name="package_description"
-                            placeholder="Jelaskan isi barang yang dikirim..."
-                        >{{ old('package_description') }}</textarea>
-                        @error('package_description')
-                            <span class="error">{{ $message }}</span>
-                        @enderror
-                    </div>
-
-                    <div class="field">
-                        <label>Berat (KG)</label>
-                        <input
-                            type="number"
-                            name="weight"
-                            min="0"
-                            step="0.01"
-                            value="{{ old('weight') }}"
-                            placeholder="Example: 25.50"
-                        >
-                        @error('weight')
-                            <span class="error">{{ $message }}</span>
-                        @enderror
-                    </div>
-
                     <div class="field">
                         <label>Nilai Barang</label>
                         <input
@@ -405,3 +583,136 @@
     </div>
 </div>
 @endsection
+
+@push('scripts')
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const container = document.getElementById('items-container');
+    const addButton = document.getElementById('add-item');
+    const form = document.getElementById('shipment-form');
+
+    let itemIndex = {{ count($oldItems) }};
+
+    function updateItemTitles() {
+        const cards = container.querySelectorAll('.item-card');
+
+        cards.forEach((card, index) => {
+            card.querySelector('.item-title').textContent = 'Item ' + (index + 1);
+
+            const removeButton = card.querySelector('.btn-remove-item');
+
+            if (removeButton) {
+                removeButton.style.display = cards.length > 1 ? 'inline-block' : 'none';
+            }
+        });
+    }
+
+    addButton.addEventListener('click', function () {
+        const card = document.createElement('div');
+        card.className = 'item-card';
+
+        card.innerHTML = `
+            <div class="item-card-header">
+                <strong class="item-title"></strong>
+                <button type="button" class="btn-remove-item">Remove</button>
+            </div>
+
+            <div class="form-grid">
+                <div class="field">
+                    <label>Nama Barang<span class="required">*</span></label>
+                    <input type="text"
+                        name="items[${itemIndex}][item_name]"
+                        placeholder="Contoh: Electronic Equipment"
+                        required>
+                </div>
+
+                <div class="field">
+                    <label>Jenis Muatan</label>
+                    <input type="text"
+                        name="items[${itemIndex}][cargo_type]"
+                        placeholder="Contoh: Electronics">
+                </div>
+
+                <div class="field full">
+                    <label>Deskripsi Barang</label>
+                    <textarea
+                        name="items[${itemIndex}][description]"
+                        placeholder="Keterangan tambahan barang..."></textarea>
+                </div>
+
+                <div class="field">
+                    <label>Jumlah<span class="required">*</span></label>
+                    <input type="number"
+                        name="items[${itemIndex}][quantity]"
+                        min="1"
+                        step="1"
+                        value="1"
+                        required>
+                </div>
+
+                <div class="field">
+                    <label>Berat per Unit</label>
+                    <div class="unit-input">
+                        <input type="number"
+                            name="items[${itemIndex}][weight]"
+                            class="weight-input"
+                            min="0"
+                            step="any"
+                            placeholder="Contoh: 250">
+
+                        <select class="weight-unit">
+                            <option value="kg">KG</option>
+                            <option value="g">Gram</option>
+                        </select>
+                    </div>
+                    <span class="field-note">Berat satu unit barang. Sistem menghitung total berdasarkan jumlah.</span>
+                </div>
+
+                <div class="field">
+                    <label>Volume per Unit (m³)</label>
+                    <input type="number"
+                        name="items[${itemIndex}][volume]"
+                        min="0"
+                        step="any"
+                        placeholder="Contoh: 0.025">
+                    <span class="field-note">Volume satu unit barang. Sistem menghitung total berdasarkan jumlah.</span>
+                </div>
+            </div>
+        `;
+
+        container.appendChild(card);
+        itemIndex++;
+        updateItemTitles();
+    });
+
+    container.addEventListener('click', function (event) {
+        if (event.target.classList.contains('btn-remove-item')) {
+            event.target.closest('.item-card').remove();
+            updateItemTitles();
+        }
+    });
+
+    form.addEventListener('submit', function () {
+        container.querySelectorAll('.item-card').forEach(function (card) {
+            const weightInput = card.querySelector('.weight-input');
+            const weightUnit = card.querySelector('.weight-unit');
+
+            if (!weightInput || !weightUnit || weightInput.value.trim() === '') {
+                return;
+            }
+
+            let weight = Number(weightInput.value);
+
+            if (weightUnit.value === 'g') {
+                weight = weight / 1000;
+            }
+
+            // Kirim semua berat ke controller dalam satuan KG.
+            weightInput.value = weight.toFixed(4);
+        });
+    });
+
+    updateItemTitles();
+});
+</script>
+@endpush
