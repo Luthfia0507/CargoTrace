@@ -1,4 +1,3 @@
-
 <?php
 
 use Illuminate\Database\Migrations\Migration;
@@ -10,19 +9,28 @@ return new class extends Migration
 {
     public function up(): void
     {
-        // Menambahkan informasi alamat pada master Locations
-        Schema::table('locations', function (Blueprint $table) {
-            $table->text('address')->nullable();
-            $table->string('state')->nullable();
-        });
+        // Tambahkan address hanya jika belum tersedia
+        if (!Schema::hasColumn('locations', 'address')) {
+            Schema::table('locations', function (Blueprint $table) {
+                $table->text('address')->nullable();
+            });
+        }
 
-        // Menambahkan moda transportasi pada setiap tahapan perjalanan
-        Schema::table('shipment_legs', function (Blueprint $table) {
-            $table->string('transport_mode')->nullable();
-        });
+        // Tambahkan state hanya jika belum tersedia
+        if (!Schema::hasColumn('locations', 'state')) {
+            Schema::table('locations', function (Blueprint $table) {
+                $table->string('state')->nullable();
+            });
+        }
 
-        // Mengisi moda transportasi tahapan lama
-        // berdasarkan moda transportasi Shipment induknya.
+        // Tambahkan transport_mode hanya jika belum tersedia
+        if (!Schema::hasColumn('shipment_legs', 'transport_mode')) {
+            Schema::table('shipment_legs', function (Blueprint $table) {
+                $table->string('transport_mode')->nullable();
+            });
+        }
+
+        // Isi moda transportasi untuk tahapan lama yang masih kosong
         DB::table('shipment_legs')
             ->join(
                 'shipments',
@@ -39,12 +47,22 @@ return new class extends Migration
 
     public function down(): void
     {
-        Schema::table('shipment_legs', function (Blueprint $table) {
-            $table->dropColumn('transport_mode');
-        });
+        if (Schema::hasColumn('shipment_legs', 'transport_mode')) {
+            Schema::table('shipment_legs', function (Blueprint $table) {
+                $table->dropColumn('transport_mode');
+            });
+        }
 
-        Schema::table('locations', function (Blueprint $table) {
-            $table->dropColumn(['address', 'state']);
-        });
+        if (Schema::hasColumn('locations', 'state')) {
+            Schema::table('locations', function (Blueprint $table) {
+                $table->dropColumn('state');
+            });
+        }
+
+        if (Schema::hasColumn('locations', 'address')) {
+            Schema::table('locations', function (Blueprint $table) {
+                $table->dropColumn('address');
+            });
+        }
     }
 };
