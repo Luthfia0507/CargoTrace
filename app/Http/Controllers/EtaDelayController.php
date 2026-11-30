@@ -12,7 +12,8 @@ class EtaDelayController extends Controller
     {
         $user = $request->user();
 
-        $query = Shipment::with([
+        // Query dasar shipment.
+        $baseQuery = Shipment::with([
             'sender',
             'recipient',
             'carrier',
@@ -26,20 +27,52 @@ class EtaDelayController extends Controller
             $customerId = $user->customer?->id;
 
             if ($customerId) {
-                $query->where(function ($q) use ($customerId) {
-                    $q->where('sender_id', $customerId)
+                $baseQuery->where(function ($query) use ($customerId) {
+                    $query->where('sender_id', $customerId)
                         ->orWhere('recipient_id', $customerId);
                 });
             } else {
-                $query->whereRaw('1 = 0');
+                $baseQuery->whereRaw('1 = 0');
             }
         }
+
+        /*
+         * Hitung statistik dari seluruh shipment
+         * yang dapat diakses pengguna, bukan hanya halaman pagination.
+         */
+        $allShipments = (clone $baseQuery)->get();
+
+        $statistics = [
+            'total' => $allShipments->count(),
+            'delayed' => 0,
+            'on_time' => 0,
+            'unavailable' => 0,
+        ];
+
+        foreach ($allShipments as $shipment) {
+            $analysis = $etaService->calculate($shipment);
+
+            if (!$analysis['available']) {
+                $statistics['unavailable']++;
+            } elseif ($analysis['is_delayed']) {
+                $statistics['delayed']++;
+            } else {
+                $statistics['on_time']++;
+            }
+        }
+
+        // Query terpisah untuk tabel dan filter.
+        $query = clone $baseQuery;
 
         // Pencarian nomor tracking.
         if ($request->filled('search')) {
             $search = $request->search;
 
-            $query->where('tracking_number', 'like', "%{$search}%");
+            $query->where(
+                'tracking_number',
+                'like',
+                "%{$search}%"
+            );
         }
 
         // Filter status shipment.
@@ -57,42 +90,14 @@ class EtaDelayController extends Controller
             ->paginate(15)
             ->withQueryString();
 
-        $shipments->getCollection()->transform(function ($shipment) use ($etaService) {
-            $shipment->eta_analysis = $etaService->calculate($shipment);
+        // Tambahkan hasil analisis ETA pada setiap shipment.
+        $shipments->getCollection()->transform(
+            function ($shipment) use ($etaService) {
+                $shipment->eta_analysis = $etaService->calculate($shipment);
 
-            return $shipment;
-        });
-
-        $statistics = [
-            'total' => Shipment::when(
-                $user->role?->name === 'customer',
-                function ($q) use ($user) {
-                    $customerId = $user->customer?->id;
-
-                    if (!$customerId) {
-                        return $q->whereRaw('1 = 0');
-                    }
-
-                    return $q->where(function ($subQuery) use ($customerId) {
-                        $subQuery->where('sender_id', $customerId)
-                            ->orWhere('recipient_id', $customerId);
-                    });
-                }
-            )->count(),
-
-            'delayed' => $shipments->getCollection()
-                ->filter(fn ($shipment) => $shipment->eta_analysis['is_delayed'])
-                ->count(),
-
-            'on_time' => $shipments->getCollection()
-                ->filter(fn ($shipment) => $shipment->eta_analysis['available']
-                    && !$shipment->eta_analysis['is_delayed'])
-                ->count(),
-
-            'unavailable' => $shipments->getCollection()
-                ->filter(fn ($shipment) => !$shipment->eta_analysis['available'])
-                ->count(),
-        ];
+                return $shipment;
+            }
+        );
 
         return view('eta-delay.index', compact(
             'shipments',

@@ -11,27 +11,61 @@ class EtaDelayService
     {
         $shipment->loadMissing('legs');
 
-        $lastLeg = $shipment->legs->sortBy('sequence')->last();
+        // Ambil jadwal kedatangan dari leg terakhir.
+        $lastLeg = $shipment->legs
+            ->sortBy('sequence')
+            ->last();
 
-        $expectedArrival = $lastLeg?->scheduled_arrival_at
+        $legExpectedArrival = $lastLeg?->scheduled_arrival_at
             ? Carbon::parse($lastLeg->scheduled_arrival_at)
             : null;
 
+        // Ambil ETA dari data shipment.
         $estimatedArrival = $shipment->estimated_delivery_at
             ? Carbon::parse($shipment->estimated_delivery_at)
             : null;
 
+        // Ambil waktu kedatangan aktual.
         $actualArrival = $shipment->delivered_at
             ? Carbon::parse($shipment->delivered_at)
             : null;
 
-        $isDelivered = $actualArrival !== null
-            || strtoupper($shipment->status) === 'DELIVERED';
+        $status = strtoupper((string) $shipment->status);
 
-        $comparisonTime = $isDelivered
-            ? $actualArrival
-            : $estimatedArrival;
+        $isDelivered = $status === 'DELIVERED';
 
+        /*
+         * Gunakan jadwal leg terakhir sebagai prioritas.
+         * Jika kosong, gunakan estimated_delivery_at.
+         */
+        $expectedArrival = $legExpectedArrival ?? $estimatedArrival;
+
+        /*
+         * Shipment Delivered dibandingkan dengan waktu aktual.
+         * Shipment yang belum Delivered dibandingkan dengan
+         * waktu ETA atau waktu sekarang jika ETA sudah terlewati.
+         */
+        if ($isDelivered) {
+            $comparisonTime = $actualArrival;
+            $basis = 'actual';
+        } else {
+            $now = Carbon::now();
+
+            if ($estimatedArrival) {
+                if ($estimatedArrival->greaterThan($now)) {
+                    $comparisonTime = $estimatedArrival->copy();
+                    $basis = 'estimated';
+                } else {
+                    $comparisonTime = $now->copy();
+                    $basis = 'current';
+                }
+            } else {
+                $comparisonTime = $now->copy();
+                $basis = 'current';
+            }
+        }
+
+        // Periksa kelengkapan data.
         if (!$expectedArrival || !$comparisonTime) {
             return [
                 'available' => false,
@@ -43,15 +77,19 @@ class EtaDelayService
                 'estimated_arrival' => $estimatedArrival,
                 'actual_arrival' => $actualArrival,
                 'comparison_time' => $comparisonTime,
-                'basis' => null,
-                'message' => 'Data jadwal atau estimasi tiba belum lengkap.',
+                'basis' => $basis,
+                'message' => 'Data jadwal atau waktu kedatangan belum lengkap.',
             ];
         }
 
+        // Hitung keterlambatan dalam menit.
         $differenceMinutes = max(
             0,
             (int) floor(
-                ($comparisonTime->getTimestamp() - $expectedArrival->getTimestamp()) / 60
+                (
+                    $comparisonTime->getTimestamp()
+                    - $expectedArrival->getTimestamp()
+                ) / 60
             )
         );
 
@@ -59,11 +97,19 @@ class EtaDelayService
 
         $isDelayed = $differenceMinutes > 0;
 
+        // Tentukan severity berdasarkan konfigurasi.
         $severity = null;
 
         if ($isDelayed) {
-            $lowThreshold = config('cargotrace.delay_thresholds.low_max_hours', 6);
-            $mediumThreshold = config('cargotrace.delay_thresholds.medium_max_hours', 24);
+            $lowThreshold = (float) config(
+                'cargotrace.delay_thresholds.low_max_hours',
+                6
+            );
+
+            $mediumThreshold = (float) config(
+                'cargotrace.delay_thresholds.medium_max_hours',
+                24
+            );
 
             if ($delayHours <= $lowThreshold) {
                 $severity = 'LOW';
@@ -72,6 +118,19 @@ class EtaDelayService
             } else {
                 $severity = 'HIGH';
             }
+        }
+
+        // Pesan hasil monitoring.
+        if ($isDelivered) {
+            $message = $isDelayed
+                ? 'Pengiriman tiba lebih lambat dari jadwal.'
+                : 'Pengiriman tiba sesuai jadwal.';
+        } elseif ($isDelayed) {
+            $message = 'Pengiriman belum tiba dan telah melewati jadwal kedatangan.';
+        } elseif ($basis === 'estimated') {
+            $message = 'Estimasi kedatangan masih sesuai jadwal.';
+        } else {
+            $message = 'Pengiriman belum melewati jadwal kedatangan.';
         }
 
         return [
@@ -84,10 +143,8 @@ class EtaDelayService
             'estimated_arrival' => $estimatedArrival,
             'actual_arrival' => $actualArrival,
             'comparison_time' => $comparisonTime,
-            'basis' => $isDelivered ? 'actual' : 'estimated',
-            'message' => $isDelayed
-                ? 'Pengiriman diperkirakan atau tercatat terlambat.'
-                : 'Pengiriman sesuai jadwal.',
+            'basis' => $basis,
+            'message' => $message,
         ];
     }
 }

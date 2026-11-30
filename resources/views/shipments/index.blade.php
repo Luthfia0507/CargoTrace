@@ -201,14 +201,79 @@
         color: #829db1;
     }
 
+    /* PAGINATION */
     .pagination {
-        margin-top: 20px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 15px;
+        margin-top: 22px;
+        padding-top: 18px;
+        border-top: 1px solid #edf3f8;
+    }
+
+    .pagination-info {
+        color: #829db1;
+        font-size: 12px;
+        font-weight: 700;
+    }
+
+    .pagination-links {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+    }
+
+    .pagination-links a,
+    .pagination-links span {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 34px;
+        height: 34px;
+        padding: 0 10px;
+        border-radius: 9px;
+        text-decoration: none;
+        font-size: 12px;
+        font-weight: 800;
+        color: #64849c;
+        background: #f2f9ff;
+        border: 1px solid #e5eff7;
+    }
+
+    .pagination-links a:hover {
+        background: #e0f3ff;
+        color: #218fc5;
+        border-color: #b9e5fa;
+    }
+
+    .pagination-links span.active {
+        background: #269ed9;
+        color: white;
+        border-color: #269ed9;
+    }
+
+    .pagination-links span.disabled {
+        opacity: .4;
+        cursor: not-allowed;
+    }
+
+    .pagination-links .dots {
+        background: transparent;
+        border: none;
+        min-width: 20px;
     }
 
     @media(max-width: 650px) {
         .page-heading {
             align-items: flex-start;
             flex-direction: column;
+        }
+
+        .pagination {
+            flex-direction: column;
+            align-items: flex-start;
         }
     }
 </style>
@@ -328,7 +393,33 @@
     </div>
 
     <div class="pagination">
-        {{ $shipments->links() }}
+        <div class="pagination-info">
+            Menampilkan {{ $shipments->firstItem() ?? 0 }}
+            sampai {{ $shipments->lastItem() ?? 0 }}
+            dari {{ $shipments->total() }} pengiriman
+        </div>
+
+        <div class="pagination-links">
+            @if ($shipments->onFirstPage())
+                <span class="disabled">« Previous</span>
+            @else
+                <a href="{{ $shipments->previousPageUrl() }}">« Previous</a>
+            @endif
+
+            @foreach ($shipments->getUrlRange(1, $shipments->lastPage()) as $page => $url)
+                @if ($page == $shipments->currentPage())
+                    <span class="active">{{ $page }}</span>
+                @else
+                    <a href="{{ $url }}">{{ $page }}</a>
+                @endif
+            @endforeach
+
+            @if ($shipments->hasMorePages())
+                <a href="{{ $shipments->nextPageUrl() }}">Next »</a>
+            @else
+                <span class="disabled">Next »</span>
+            @endif
+        </div>
     </div>
 
 </div>

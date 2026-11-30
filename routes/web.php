@@ -45,6 +45,9 @@ Route::middleware('auth')->group(function () {
     Route::get('/shipments/{shipment}/journey', [ShipmentJourneyController::class, 'index'])
         ->name('shipments.journey.index');
 
+    Route::get('/shipments/{shipment}/journey/{leg}/road-route', [ShipmentJourneyController::class, 'roadRoute'])
+        ->name('shipments.journey.road-route');
+
     Route::get('/eta-delay', [EtaDelayController::class, 'index'])
     ->name('eta-delay.index');
 

@@ -1,3 +1,4 @@
+
 @extends('layouts.app')
 
 @section('title', 'ETA & Delay')
@@ -147,8 +148,27 @@
         color: #94a3b8;
     }
 
+    .eta-message {
+        color: #64748b;
+        font-size: 11px;
+        margin-top: 5px;
+        max-width: 220px;
+        line-height: 1.5;
+    }
+
     .eta-pagination {
         margin-top: 18px;
+    }
+
+    .eta-info {
+        background: #f0f7fd;
+        border: 1px solid #dcecf8;
+        color: #52718d;
+        border-radius: 9px;
+        padding: 12px 14px;
+        font-size: 12px;
+        margin-bottom: 18px;
+        line-height: 1.6;
     }
 
     @media(max-width: 900px) {
@@ -166,6 +186,7 @@
 
 <div class="eta-page">
 
+    {{-- STATISTICS --}}
     <div class="eta-stats">
 
         <div class="eta-stat">
@@ -198,7 +219,16 @@
 
     <div class="eta-panel">
 
-        <form method="GET" action="{{ route('eta-delay.index') }}"
+        <div class="eta-info">
+            <strong>ETA & Delay Monitoring</strong><br>
+            Sistem membandingkan jadwal kedatangan dengan estimasi,
+            waktu kedatangan aktual, atau waktu pemantauan saat ini
+            untuk shipment yang belum selesai.
+        </div>
+
+        {{-- FILTER --}}
+        <form method="GET"
+              action="{{ route('eta-delay.index') }}"
               class="eta-filters">
 
             <input
@@ -210,18 +240,24 @@
 
             <select name="status">
                 <option value="">All Status</option>
+
                 @foreach([
                     'pending',
                     'created',
                     'booked',
                     'picked_up',
                     'in_transit',
+                    'delayed',
                     'delivered'
                 ] as $status)
-                    <option value="{{ $status }}"
-                        @selected(request('status') === $status)>
+
+                    <option
+                        value="{{ $status }}"
+                        @selected(request('status') === $status)
+                    >
                         {{ strtoupper(str_replace('_', ' ', $status)) }}
                     </option>
+
                 @endforeach
             </select>
 
@@ -237,6 +273,7 @@
 
         </form>
 
+        {{-- TABLE --}}
         <div style="overflow-x:auto;">
 
             <table class="eta-table">
@@ -262,6 +299,7 @@
 
                         <tr>
 
+                            {{-- TRACKING --}}
                             <td>
                                 <a class="eta-tracking"
                                    href="{{ route('shipments.show', $shipment->id) }}">
@@ -273,60 +311,97 @@
                                 </div>
                             </td>
 
+                            {{-- DESTINATION --}}
                             <td>
                                 {{ $shipment->destination?->name ?? '-' }}
                             </td>
 
+                            {{-- EXPECTED ARRIVAL --}}
                             <td>
                                 @if($analysis['expected_arrival'])
                                     {{ $analysis['expected_arrival']->format('d M Y, H:i') }}
                                 @else
-                                    <span class="eta-muted">Not available</span>
+                                    <span class="eta-muted">
+                                        Not available
+                                    </span>
                                 @endif
                             </td>
 
+                            {{-- ETA / ACTUAL --}}
                             <td>
                                 @if($analysis['comparison_time'])
+
                                     {{ $analysis['comparison_time']->format('d M Y, H:i') }}
 
                                     <div class="eta-muted" style="margin-top:4px;">
-                                        {{ $analysis['basis'] === 'actual' ? 'Actual arrival' : 'Estimated arrival' }}
+
+                                        @if($analysis['basis'] === 'actual')
+                                            Actual arrival
+                                        @elseif($analysis['basis'] === 'current')
+                                            Current monitoring time
+                                        @else
+                                            Estimated arrival
+                                        @endif
+
                                     </div>
+
+                                    <div class="eta-message">
+                                        {{ $analysis['message'] }}
+                                    </div>
+
                                 @else
-                                    <span class="eta-muted">Not available</span>
+                                    <span class="eta-muted">
+                                        Not available
+                                    </span>
                                 @endif
                             </td>
 
+                            {{-- DELAY DURATION --}}
                             <td>
                                 @if(!$analysis['available'])
+
                                     <span class="eta-muted">-</span>
+
                                 @elseif($analysis['is_delayed'])
-                                    {{ floor($analysis['delay_minutes'] / 60) }} jam
+
+                                    {{ intdiv($analysis['delay_minutes'], 60) }} jam
                                     {{ $analysis['delay_minutes'] % 60 }} menit
+
                                 @else
+
                                     <span style="color:#26966b;">
                                         0 jam
                                     </span>
+
                                 @endif
                             </td>
 
+                            {{-- SEVERITY --}}
                             <td>
+
                                 @if(!$analysis['available'])
+
                                     <span class="eta-badge eta-neutral">
                                         NO DATA
                                     </span>
+
                                 @elseif(!$analysis['is_delayed'])
+
                                     <span class="eta-badge eta-normal">
                                         ON TIME
                                     </span>
+
                                 @else
+
                                     <span class="eta-badge
                                         {{ $analysis['severity'] === 'LOW' ? 'eta-low' : '' }}
                                         {{ $analysis['severity'] === 'MEDIUM' ? 'eta-medium' : '' }}
                                         {{ $analysis['severity'] === 'HIGH' ? 'eta-high' : '' }}">
                                         {{ $analysis['severity'] }}
                                     </span>
+
                                 @endif
+
                             </td>
 
                         </tr>
@@ -348,6 +423,7 @@
 
         </div>
 
+        {{-- PAGINATION --}}
         <div class="eta-pagination">
             {{ $shipments->links() }}
         </div>

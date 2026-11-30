@@ -12,11 +12,13 @@ use Illuminate\Validation\ValidationException;
 class TrackingService
 {
     private const TRANSITIONS = [
-        'CREATED' => ['BOOKED'],
-        'BOOKED' => ['PICKED_UP'],
-        'PICKED_UP' => ['IN_TRANSIT'],
-        'IN_TRANSIT' => ['DELIVERED'],
+        'CREATED' => ['BOOKED', 'CANCELLED'],
+        'BOOKED' => ['PICKED_UP', 'CANCELLED'],
+        'PICKED_UP' => ['IN_TRANSIT', 'DELAYED'],
+        'IN_TRANSIT' => ['DELAYED', 'DELIVERED'],
+        'DELAYED' => ['IN_TRANSIT', 'DELIVERED'],
         'DELIVERED' => [],
+        'CANCELLED' => [],
     ];
 
     public function addEvent(
@@ -37,14 +39,11 @@ class TrackingService
                 ]);
             }
 
-            $currentStatus = strtoupper($shipment->status ?? 'CREATED');
+            $originalStatus = strtoupper($shipment->status ?? 'CREATED');
+            $currentStatus = $originalStatus;
 
             if ($currentStatus === 'PENDING') {
                 $currentStatus = 'CREATED';
-            }
-
-            if ($currentStatus === 'DELAYED') {
-                $currentStatus = 'IN_TRANSIT';
             }
 
             $sameStatus = $newStatus === $currentStatus;
@@ -109,8 +108,9 @@ class TrackingService
 
             $event->save();
 
-            // Jangan menurunkan status setelah DELIVERED.
-            if (!$sameStatus) {
+            $statusChanged = $originalStatus !== $newStatus;
+
+            if ($statusChanged) {
                 $shipment->status = $newStatus;
             }
 
@@ -122,10 +122,50 @@ class TrackingService
                 $shipment->delivered_at = $eventTime;
             }
 
+            if ($statusChanged) {
+                app(AuditLogService::class)->record(
+                    $actor,
+                    'shipment.status_changed',
+                    $shipment,
+                    ['status' => $originalStatus],
+                    ['status' => $newStatus],
+                );
+
+                $this->notifyCustomers($shipment, $newStatus, $event);
+            }
+
             $shipment->save();
 
             return $event->fresh(['shipment', 'location']);
         });
+    }
+
+    private function notifyCustomers(
+        Shipment $shipment,
+        string $status,
+        ShipmentEvent $event
+    ): void {
+        $shipment->loadMissing(['sender.user', 'recipient.user']);
+
+        $users = collect([
+            $shipment->sender?->user,
+            $shipment->recipient?->user,
+        ])->filter()->unique('id');
+
+        foreach ($users as $user) {
+            app(NotificationService::class)->send(
+                $user,
+                'shipment_status',
+                'Status Pengiriman Diperbarui',
+                "Pengiriman {$shipment->tracking_number} sekarang berstatus {$status}.",
+                $shipment,
+                [
+                    'status' => $status,
+                    'event_id' => $event->id,
+                    'event_time' => $event->event_time?->toISOString(),
+                ]
+            );
+        }
     }
 
     public function getTimeline(Shipment $shipment)

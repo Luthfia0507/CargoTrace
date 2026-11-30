@@ -1,12 +1,14 @@
 <?php
 
 namespace App\Http\Controllers;
-
+use App\Services\JourneyScheduleService;
 use App\Models\Shipment;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use App\Services\TrackingService;
+use App\Services\ExceptionService;
 
 class ShipmentController extends Controller
 {
@@ -91,7 +93,7 @@ class ShipmentController extends Controller
             'destination_location_id' => [
                 'required', 'different:origin_location_id', 'exists:locations,id',
             ],
-            'transport_mode' => ['required', 'string', 'max:50'],
+            'transport_mode' => ['required', 'in:land,sea,air'],
             'package_description' => ['nullable', 'string'],
             'weight' => ['nullable', 'numeric', 'min:0'],
             'declared_value' => ['nullable', 'numeric', 'min:0'],
@@ -111,15 +113,21 @@ class ShipmentController extends Controller
             do {
                 $trackingNumber = 'CT-' . now()->format('Ymd')
                     . '-' . Str::upper(Str::random(6));
-            } while (Shipment::where('tracking_number', $trackingNumber)->exists());
+            } while (
+                Shipment::where('tracking_number', $trackingNumber)->exists()
+            );
 
             $totalWeight = collect($data['items'])->sum(function ($item) {
-                return (float) ($item['weight'] ?? 0) * (int) $item['quantity'];
+                return (float) ($item['weight'] ?? 0)
+                    * (int) $item['quantity'];
             });
 
-            $itemDescriptions = collect($data['items'])->map(function ($item) {
-                return $item['item_name'] . ' (Qty: ' . $item['quantity'] . ')';
-            })->implode(', ');
+            $itemDescriptions = collect($data['items'])
+                ->map(function ($item) {
+                    return $item['item_name']
+                        . ' (Qty: ' . $item['quantity'] . ')';
+                })
+                ->implode(', ');
 
             $shipment = Shipment::create([
                 'tracking_number' => $trackingNumber,
@@ -130,7 +138,8 @@ class ShipmentController extends Controller
                 'destination_location_id' => $data['destination_location_id'],
                 'transport_mode' => $data['transport_mode'],
                 'status' => 'CREATED',
-                'package_description' => $data['package_description'] ?? $itemDescriptions,
+                'package_description' => $data['package_description']
+                    ?? $itemDescriptions,
                 'weight' => $data['weight'] ?? $totalWeight,
                 'declared_value' => $data['declared_value'] ?? null,
                 'currency' => strtoupper($data['currency']),
@@ -149,6 +158,22 @@ class ShipmentController extends Controller
                 ]);
             }
 
+            DB::table('shipment_legs')->insert([
+                'shipment_id' => $shipment->id,
+                'carrier_id' => $data['carrier_id'] ?? null,
+                'origin_location_id' => $data['origin_location_id'],
+                'destination_location_id' => $data['destination_location_id'],
+                'sequence' => 1,
+                'transport_mode' => $data['transport_mode'],
+                'status' => 'pending',
+                'scheduled_departure_at' => null,
+                'scheduled_arrival_at' => null,
+                'actual_departure_at' => null,
+                'actual_arrival_at' => null,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+
             DB::table('shipment_events')->insert([
                 'shipment_id' => $shipment->id,
                 'shipment_leg_id' => null,
@@ -165,8 +190,12 @@ class ShipmentController extends Controller
         });
 
         return redirect()->route('shipments.show', $shipment)
-            ->with('success', 'Shipment berhasil ditambahkan. Tracking Number: '
-                . $shipment->tracking_number);
+            ->with(
+                'success',
+                'Shipment berhasil ditambahkan. Tracking Number: '
+                    . $shipment->tracking_number
+                    . '. Tahapan perjalanan awal dibuat otomatis.'
+            );
     }
 
     public function show(Shipment $shipment)
@@ -208,35 +237,11 @@ class ShipmentController extends Controller
             'description' => ['nullable', 'string', 'max:1000'],
         ]);
 
-        DB::transaction(function () use ($data, $shipment) {
-            $updates = [
-                'status' => $data['status'],
-                'updated_at' => now(),
-            ];
-
-            if ($data['status'] === 'PICKED_UP' && !$shipment->shipped_at) {
-                $updates['shipped_at'] = now();
-            }
-
-            if ($data['status'] === 'DELIVERED') {
-                $updates['delivered_at'] = now();
-            }
-
-            $shipment->update($updates);
-
-            DB::table('shipment_events')->insert([
-                'shipment_id' => $shipment->id,
-                'shipment_leg_id' => null,
-                'location_id' => null,
-                'updated_by' => auth()->id(),
-                'status' => $data['status'],
-                'description' => $data['description']
-                    ?? 'Shipment status updated to ' . $data['status'],
-                'event_time' => now(),
-                'created_at' => now(),
-                'updated_at' => now(),
-            ]);
-        });
+        app(TrackingService::class)->addEvent(
+            $shipment,
+            $data,
+            $request->user()
+        );
 
         return redirect()->route('shipments.show', $shipment)
             ->with('success', 'Status shipment berhasil diperbarui.');
@@ -263,34 +268,11 @@ class ShipmentController extends Controller
             'description' => ['required', 'string', 'max:2000'],
         ]);
 
-        DB::transaction(function () use ($data, $shipment) {
-            $now = now();
-
-            $eventId = DB::table('shipment_events')->insertGetId([
-                'shipment_id' => $shipment->id,
-                'shipment_leg_id' => null,
-                'location_id' => null,
-                'updated_by' => auth()->id(),
-                'status' => $shipment->status,
-                'description' => 'Shipment exception reported: ' . $data['description'],
-                'event_time' => $now,
-                'created_at' => $now,
-                'updated_at' => $now,
-            ]);
-
-            DB::table('shipment_exceptions')->insert([
-                'shipment_id' => $shipment->id,
-                'shipment_event_id' => $eventId,
-                'type' => $data['type'],
-                'severity' => $data['severity'],
-                'status' => 'open',
-                'description' => $data['description'],
-                'resolved_by' => null,
-                'resolved_at' => null,
-                'created_at' => $now,
-                'updated_at' => $now,
-            ]);
-        });
+        app(ExceptionService::class)->create(
+            $shipment,
+            $data,
+            $request->user()
+        );
 
         return redirect()->route('shipments.show', $shipment)
             ->with('success', 'Shipment exception berhasil ditambahkan.');
@@ -301,12 +283,8 @@ class ShipmentController extends Controller
         Shipment $shipment,
         $exception
     ) {
-        $exceptionRecord = DB::table('shipment_exceptions')
-            ->where('id', $exception)
-            ->where('shipment_id', $shipment->id)
-            ->first();
-
-        abort_if(!$exceptionRecord, 404);
+        $exceptionRecord = $shipment->exceptions()
+            ->findOrFail($exception);
 
         if ($exceptionRecord->status !== 'open') {
             return back()->withErrors([
@@ -314,30 +292,11 @@ class ShipmentController extends Controller
             ]);
         }
 
-        DB::transaction(function () use ($exceptionRecord, $shipment) {
-            $now = now();
-
-            DB::table('shipment_exceptions')
-                ->where('id', $exceptionRecord->id)
-                ->where('shipment_id', $shipment->id)
-                ->update([
-                    'status' => 'investigating',
-                    'updated_at' => $now,
-                ]);
-
-            DB::table('shipment_events')->insert([
-                'shipment_id' => $shipment->id,
-                'shipment_leg_id' => null,
-                'location_id' => null,
-                'updated_by' => auth()->id(),
-                'status' => $shipment->status,
-                'description' => 'Shipment exception is now under investigation: '
-                    . $exceptionRecord->description,
-                'event_time' => $now,
-                'created_at' => $now,
-                'updated_at' => $now,
-            ]);
-        });
+        app(ExceptionService::class)->update(
+            $exceptionRecord,
+            ['status' => 'investigating'],
+            $request->user()
+        );
 
         return redirect()->route('shipments.show', $shipment)
             ->with('success', 'Exception berhasil diubah menjadi INVESTIGATING.');
@@ -348,12 +307,8 @@ class ShipmentController extends Controller
         Shipment $shipment,
         $exception
     ) {
-        $exceptionRecord = DB::table('shipment_exceptions')
-            ->where('id', $exception)
-            ->where('shipment_id', $shipment->id)
-            ->first();
-
-        abort_if(!$exceptionRecord, 404);
+        $exceptionRecord = $shipment->exceptions()
+            ->findOrFail($exception);
 
         if ($exceptionRecord->status !== 'investigating') {
             return back()->withErrors([
@@ -361,32 +316,11 @@ class ShipmentController extends Controller
             ]);
         }
 
-        DB::transaction(function () use ($exceptionRecord, $shipment) {
-            $now = now();
-
-            DB::table('shipment_exceptions')
-                ->where('id', $exceptionRecord->id)
-                ->where('shipment_id', $shipment->id)
-                ->update([
-                    'status' => 'resolved',
-                    'resolved_by' => auth()->id(),
-                    'resolved_at' => $now,
-                    'updated_at' => $now,
-                ]);
-
-            DB::table('shipment_events')->insert([
-                'shipment_id' => $shipment->id,
-                'shipment_leg_id' => null,
-                'location_id' => null,
-                'updated_by' => auth()->id(),
-                'status' => $shipment->status,
-                'description' => 'Shipment exception resolved: '
-                    . $exceptionRecord->description,
-                'event_time' => $now,
-                'created_at' => $now,
-                'updated_at' => $now,
-            ]);
-        });
+        app(ExceptionService::class)->update(
+            $exceptionRecord,
+            ['status' => 'resolved'],
+            $request->user()
+        );
 
         return redirect()->route('shipments.show', $shipment)
             ->with('success', 'Shipment exception berhasil diselesaikan.');

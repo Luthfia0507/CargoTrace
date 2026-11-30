@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Shipment;
+use App\Models\ShipmentEvent;
 use App\Models\ShipmentException;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -23,6 +24,7 @@ class ExceptionService
         'low',
         'medium',
         'high',
+        'critical',
     ];
 
     private const STATUSES = [
@@ -33,7 +35,8 @@ class ExceptionService
 
     public function create(
         Shipment $shipment,
-        array $data
+        array $data,
+        User $actor
     ): ShipmentException {
         $type = strtoupper($data['type'] ?? '');
         $severity = strtolower($data['severity'] ?? 'medium');
@@ -59,14 +62,24 @@ class ExceptionService
         return DB::transaction(function () use (
             $shipment,
             $data,
+            $actor,
             $type,
             $severity
         ) {
-            $exception = new ShipmentException();
-
-            $exception->forceFill([
+            $event = ShipmentEvent::create([
                 'shipment_id' => $shipment->id,
-                'shipment_event_id' => $data['shipment_event_id'] ?? null,
+                'shipment_leg_id' => null,
+                'location_id' => null,
+                'updated_by' => $actor->id,
+                'status' => $shipment->status,
+                'description' => 'Shipment exception reported: '
+                    . $data['description'],
+                'event_time' => now(),
+            ]);
+
+            $exception = ShipmentException::create([
+                'shipment_id' => $shipment->id,
+                'shipment_event_id' => $event->id,
                 'type' => $type,
                 'severity' => $severity,
                 'status' => 'open',
@@ -75,7 +88,27 @@ class ExceptionService
                 'resolved_at' => null,
             ]);
 
-            $exception->save();
+            app(AuditLogService::class)->record(
+                $actor,
+                'shipment_exception.created',
+                $exception,
+                null,
+                [
+                    'shipment_id' => $shipment->id,
+                    'type' => $type,
+                    'severity' => $severity,
+                    'status' => 'open',
+                    'description' => $data['description'],
+                ],
+            );
+
+            $this->notifyCustomers(
+                $shipment,
+                $exception,
+                'shipment_exception_created',
+                'Exception Pengiriman Baru',
+                "Terdapat kendala pada pengiriman {$shipment->tracking_number}: {$type}."
+            );
 
             return $exception->fresh();
         });
@@ -94,6 +127,13 @@ class ExceptionService
             $exception = ShipmentException::query()
                 ->lockForUpdate()
                 ->findOrFail($exception->id);
+
+            $oldValues = [
+                'type' => $exception->type,
+                'severity' => $exception->severity,
+                'status' => $exception->status,
+                'description' => $exception->description,
+            ];
 
             if (isset($data['type'])) {
                 $type = strtoupper($data['type']);
@@ -145,7 +185,87 @@ class ExceptionService
 
             $exception->save();
 
+            $newValues = [
+                'type' => $exception->type,
+                'severity' => $exception->severity,
+                'status' => $exception->status,
+                'description' => $exception->description,
+            ];
+
+            if ($oldValues !== $newValues) {
+                app(AuditLogService::class)->record(
+                    $actor,
+                    'shipment_exception.updated',
+                    $exception,
+                    $oldValues,
+                    $newValues,
+                );
+
+                if ($oldValues['status'] !== $newValues['status']) {
+                    $shipment = $exception->shipment;
+
+                    if ($shipment) {
+                        ShipmentEvent::create([
+                            'shipment_id' => $shipment->id,
+                            'shipment_leg_id' => null,
+                            'location_id' => null,
+                            'updated_by' => $actor->id,
+                            'status' => $shipment->status,
+                            'description' => 'Shipment exception status changed to '
+                                . strtoupper($newValues['status'])
+                                . ': ' . $exception->description,
+                            'event_time' => now(),
+                        ]);
+
+                        $resolved = $newValues['status'] === 'resolved';
+
+                        $this->notifyCustomers(
+                            $shipment,
+                            $exception,
+                            'shipment_exception_status',
+                            $resolved
+                                ? 'Exception Pengiriman Diselesaikan'
+                                : 'Status Exception Diperbarui',
+                            $resolved
+                                ? "Kendala pada pengiriman {$shipment->tracking_number} telah diselesaikan."
+                                : "Status kendala pengiriman {$shipment->tracking_number} berubah menjadi {$newValues['status']}."
+                        );
+                    }
+                }
+            }
+
             return $exception->fresh();
         });
+    }
+
+    private function notifyCustomers(
+        Shipment $shipment,
+        ShipmentException $exception,
+        string $notificationType,
+        string $title,
+        string $message
+    ): void {
+        $shipment->loadMissing(['sender.user', 'recipient.user']);
+
+        $users = collect([
+            $shipment->sender?->user,
+            $shipment->recipient?->user,
+        ])->filter()->unique('id');
+
+        foreach ($users as $user) {
+            app(NotificationService::class)->send(
+                $user,
+                $notificationType,
+                $title,
+                $message,
+                $shipment,
+                [
+                    'exception_id' => $exception->id,
+                    'exception_type' => $exception->type,
+                    'severity' => $exception->severity,
+                    'status' => $exception->status,
+                ]
+            );
+        }
     }
 }

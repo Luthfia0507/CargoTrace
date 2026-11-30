@@ -3,44 +3,27 @@
 namespace App\Http\Controllers;
 
 use App\Models\Shipment;
+use App\Services\JourneyScheduleService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Validation\Rule;
 
 class ShipmentJourneyController extends Controller
 {
-    /**
-     * Menampilkan seluruh tahapan perjalanan Shipment.
-     */
     public function index(Shipment $shipment)
     {
-        $legs = DB::table('shipment_legs as legs')
-            ->leftJoin('carriers', 'carriers.id', '=', 'legs.carrier_id')
-            ->join('locations as origin', 'origin.id', '=', 'legs.origin_location_id')
-            ->join('locations as destination', 'destination.id', '=', 'legs.destination_location_id')
-            ->where('legs.shipment_id', $shipment->id)
-            ->select(
-                'legs.*',
-                'carriers.name as carrier_name',
+        $legs = $this->getLegs($shipment);
 
-                'origin.name as origin_name',
-                'origin.address as origin_address',
-                'origin.city as origin_city',
-                'origin.state as origin_state',
-                'origin.country as origin_country',
-                'origin.latitude as origin_latitude',
-                'origin.longitude as origin_longitude',
+        // Ambil titik awal dan tujuan utama langsung dari Shipment.
+        // Keduanya tidak bergantung pada isi shipment_legs.
+        $routeOrigin = DB::table('locations')
+            ->where('id', $shipment->origin_location_id)
+            ->first();
 
-                'destination.name as destination_name',
-                'destination.address as destination_address',
-                'destination.city as destination_city',
-                'destination.state as destination_state',
-                'destination.country as destination_country',
-                'destination.latitude as destination_latitude',
-                'destination.longitude as destination_longitude'
-            )
-            ->orderBy('legs.sequence')
-            ->get();
+        $routeDestination = DB::table('locations')
+            ->where('id', $shipment->destination_location_id)
+            ->first();
 
         $locations = DB::table('locations')
             ->orderBy('name')
@@ -55,31 +38,48 @@ class ShipmentJourneyController extends Controller
             'shipment',
             'legs',
             'locations',
-            'carriers'
+            'carriers',
+            'routeOrigin',
+            'routeDestination'
         ));
     }
 
-    /**
-     * Menyimpan tahapan perjalanan baru.
-     */
-    public function store(Request $request, Shipment $shipment)
-    {
+    public function store(
+        Request $request,
+        Shipment $shipment,
+        JourneyScheduleService $schedule
+    ) {
         $data = $this->validateLeg($request, $shipment);
 
+        $lastSequence = DB::table('shipment_legs')
+            ->where('shipment_id', $shipment->id)
+            ->max('sequence');
+
+        $data['sequence'] = ((int) $lastSequence) + 1;
+
+        unset($data['scheduled_departure_at']);
+
         $data['shipment_id'] = $shipment->id;
+        $data['scheduled_departure_at'] = null;
+        $data['scheduled_arrival_at'] = null;
+        $data['actual_departure_at'] = null;
+        $data['actual_arrival_at'] = null;
         $data['created_at'] = now();
         $data['updated_at'] = now();
 
-        DB::table('shipment_legs')->insert($data);
+        DB::transaction(function () use ($data, $shipment, $schedule) {
+            DB::table('shipment_legs')->insert($data);
+            $schedule->recalculate($shipment->id);
+        });
 
         return redirect()
             ->route('shipments.journey.index', $shipment)
-            ->with('success', 'Journey stage successfully added.');
+            ->with(
+                'success',
+                'Tahapan berhasil ditambahkan. Jadwal otomatis telah dihitung.'
+            );
     }
 
-    /**
-     * Menampilkan form edit tahapan perjalanan.
-     */
     public function edit(Shipment $shipment, $leg)
     {
         $leg = DB::table('shipment_legs')
@@ -109,11 +109,12 @@ class ShipmentJourneyController extends Controller
         ));
     }
 
-    /**
-     * Memperbarui tahapan perjalanan.
-     */
-    public function update(Request $request, Shipment $shipment, $leg)
-    {
+    public function update(
+        Request $request,
+        Shipment $shipment,
+        $leg,
+        JourneyScheduleService $schedule
+    ) {
         $existingLeg = DB::table('shipment_legs')
             ->where('shipment_id', $shipment->id)
             ->where('id', $leg)
@@ -124,26 +125,43 @@ class ShipmentJourneyController extends Controller
         $data = $this->validateLeg(
             $request,
             $shipment,
-            $existingLeg->id
+            $existingLeg->id,
+            (int) $existingLeg->sequence
         );
+
+        if ((int) $existingLeg->sequence !== 1) {
+            unset($data['scheduled_departure_at']);
+        }
 
         $data['updated_at'] = now();
 
-        DB::table('shipment_legs')
-            ->where('id', $existingLeg->id)
-            ->where('shipment_id', $shipment->id)
-            ->update($data);
+        DB::transaction(function () use (
+            $data,
+            $existingLeg,
+            $shipment,
+            $schedule
+        ) {
+            DB::table('shipment_legs')
+                ->where('id', $existingLeg->id)
+                ->update($data);
+
+            $schedule->recalculate($shipment->id);
+            $this->syncShipmentStatus($shipment);
+        });
 
         return redirect()
             ->route('shipments.journey.index', $shipment)
-            ->with('success', 'Journey stage successfully updated.');
+            ->with(
+                'success',
+                'Tahapan berhasil diperbarui dan jadwal telah dihitung ulang.'
+            );
     }
 
-    /**
-     * Menghapus tahapan perjalanan.
-     */
-    public function destroy(Shipment $shipment, $leg)
-    {
+    public function destroy(
+        Shipment $shipment,
+        $leg,
+        JourneyScheduleService $schedule
+    ) {
         $existingLeg = DB::table('shipment_legs')
             ->where('shipment_id', $shipment->id)
             ->where('id', $leg)
@@ -151,55 +169,137 @@ class ShipmentJourneyController extends Controller
 
         abort_if(!$existingLeg, 404);
 
-        DB::table('shipment_legs')
-            ->where('id', $existingLeg->id)
-            ->where('shipment_id', $shipment->id)
-            ->delete();
+        DB::transaction(function () use (
+            $existingLeg,
+            $shipment,
+            $schedule
+        ) {
+            DB::table('shipment_legs')
+                ->where('id', $existingLeg->id)
+                ->delete();
+
+            $legs = DB::table('shipment_legs')
+                ->where('shipment_id', $shipment->id)
+                ->orderBy('sequence')
+                ->get();
+
+            foreach ($legs as $index => $item) {
+                DB::table('shipment_legs')
+                    ->where('id', $item->id)
+                    ->update([
+                        'sequence' => $index + 1,
+                        'updated_at' => now(),
+                    ]);
+            }
+
+            $schedule->recalculate($shipment->id);
+        });
 
         return redirect()
             ->route('shipments.journey.index', $shipment)
-            ->with('success', 'Journey stage successfully deleted.');
+            ->with(
+                'success',
+                'Tahapan berhasil dihapus dan jadwal berikutnya diperbarui.'
+            );
     }
 
-    /**
-     * Validasi data tahapan perjalanan.
-     */
+    private function syncShipmentStatus(Shipment $shipment): void
+    {
+        $totalLegs = DB::table('shipment_legs')
+            ->where('shipment_id', $shipment->id)
+            ->count();
+
+        if ($totalLegs === 0) {
+            return;
+        }
+
+        $incompleteLegs = DB::table('shipment_legs')
+            ->where('shipment_id', $shipment->id)
+            ->where('status', '!=', 'completed')
+            ->count();
+
+        if ($incompleteLegs > 0) {
+            return;
+        }
+
+        $lastLeg = DB::table('shipment_legs')
+            ->where('shipment_id', $shipment->id)
+            ->orderByDesc('sequence')
+            ->first();
+
+        if (!$lastLeg) {
+            return;
+        }
+
+        $deliveredAt = $lastLeg->actual_arrival_at ?? now();
+
+        $shipment->update([
+            'status' => 'DELIVERED',
+            'delivered_at' => $deliveredAt,
+        ]);
+    }
+
+    private function getLegs(Shipment $shipment)
+    {
+        return DB::table('shipment_legs as legs')
+            ->leftJoin(
+                'carriers',
+                'carriers.id',
+                '=',
+                'legs.carrier_id'
+            )
+            ->join(
+                'locations as origin',
+                'origin.id',
+                '=',
+                'legs.origin_location_id'
+            )
+            ->join(
+                'locations as destination',
+                'destination.id',
+                '=',
+                'legs.destination_location_id'
+            )
+            ->where('legs.shipment_id', $shipment->id)
+            ->select(
+                'legs.*',
+                'carriers.name as carrier_name',
+                'origin.name as origin_name',
+                'origin.city as origin_city',
+                'origin.country as origin_country',
+                'origin.latitude as origin_latitude',
+                'origin.longitude as origin_longitude',
+                'destination.name as destination_name',
+                'destination.city as destination_city',
+                'destination.country as destination_country',
+                'destination.latitude as destination_latitude',
+                'destination.longitude as destination_longitude'
+            )
+            ->orderBy('legs.sequence')
+            ->get();
+    }
+
     private function validateLeg(
         Request $request,
         Shipment $shipment,
-        ?int $legId = null
+        ?int $legId = null,
+        ?int $sequence = null
     ): array {
-        return $request->validate([
-            'sequence' => [
-                'required',
-                'integer',
-                'min:1',
-                Rule::unique('shipment_legs', 'sequence')
-                    ->where('shipment_id', $shipment->id)
-                    ->ignore($legId),
-            ],
-
+        $rules = [
             'transport_mode' => [
                 'required',
                 Rule::in(['land', 'sea', 'air']),
             ],
-
-            'carrier_id' => [
-                'nullable',
-                'exists:carriers,id',
-            ],
-
+            'carrier_id' => ['nullable', 'exists:carriers,id'],
             'origin_location_id' => [
                 'required',
                 'exists:locations,id',
             ],
-
             'destination_location_id' => [
                 'required',
                 'different:origin_location_id',
                 'exists:locations,id',
             ],
-
             'status' => [
                 'required',
                 Rule::in([
@@ -209,28 +309,127 @@ class ShipmentJourneyController extends Controller
                     'delayed',
                 ]),
             ],
-
-            'scheduled_departure_at' => [
-                'nullable',
-                'date',
-            ],
-
             'actual_departure_at' => [
                 'nullable',
                 'date',
             ],
-
-            'scheduled_arrival_at' => [
-                'nullable',
-                'date',
-                'after_or_equal:scheduled_departure_at',
-            ],
-
             'actual_arrival_at' => [
                 'nullable',
                 'date',
                 'after_or_equal:actual_departure_at',
             ],
-        ]);
+        ];
+
+        if ($sequence === 1 || $legId === null) {
+            $rules['scheduled_departure_at'] = [
+                'nullable',
+                'date',
+            ];
+        }
+
+        return $request->validate($rules);
+    }
+
+    public function roadRoute(Shipment $shipment, int $leg)
+    {
+        $route = DB::table('shipment_legs as legs')
+            ->join(
+                'locations as origin',
+                'origin.id',
+                '=',
+                'legs.origin_location_id'
+            )
+            ->join(
+                'locations as destination',
+                'destination.id',
+                '=',
+                'legs.destination_location_id'
+            )
+            ->where('legs.shipment_id', $shipment->id)
+            ->where('legs.id', $leg)
+            ->select(
+                'legs.transport_mode',
+                'origin.latitude as origin_latitude',
+                'origin.longitude as origin_longitude',
+                'destination.latitude as destination_latitude',
+                'destination.longitude as destination_longitude'
+            )
+            ->first();
+
+        if (!$route) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Tahapan perjalanan tidak ditemukan.',
+            ], 404);
+        }
+
+        if ($route->transport_mode !== 'land') {
+            return response()->json([
+                'success' => false,
+                'message' => 'Rute ini bukan transportasi darat.',
+            ], 422);
+        }
+
+        $coordinates = [
+            $route->origin_longitude,
+            $route->origin_latitude,
+            $route->destination_longitude,
+            $route->destination_latitude,
+        ];
+
+        if (in_array(null, $coordinates, true)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Koordinat lokasi belum lengkap.',
+            ], 422);
+        }
+
+        try {
+            $baseUrl = rtrim(
+                config(
+                    'services.osrm.base_url',
+                    'https://router.project-osrm.org'
+                ),
+                '/'
+            );
+
+            $response = Http::acceptJson()
+                ->timeout(15)
+                ->get(
+                    $baseUrl . '/route/v1/driving/'
+                    . $route->origin_longitude . ','
+                    . $route->origin_latitude . ';'
+                    . $route->destination_longitude . ','
+                    . $route->destination_latitude,
+                    [
+                        'overview' => 'full',
+                        'geometries' => 'geojson',
+                    ]
+                );
+
+            if (!$response->successful()) {
+                throw new \RuntimeException('OSRM request failed.');
+            }
+
+            $geometry = $response->json(
+                'routes.0.geometry.coordinates'
+            );
+
+            if (!$geometry) {
+                throw new \RuntimeException('Road route not found.');
+            }
+
+            return response()->json([
+                'success' => true,
+                'coordinates' => $geometry,
+            ]);
+        } catch (\Throwable $e) {
+            report($e);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Layanan rute jalan sedang tidak tersedia.',
+            ], 502);
+        }
     }
 }
