@@ -31,23 +31,26 @@ return new class extends Migration
             });
         }
 
-        // Salin data hanya jika kolom sumber tersedia
+        // Isi transport_mode dari tabel shipments
+        // Menggunakan subquery agar kompatibel dengan SQLite dan MySQL
         if (
             Schema::hasColumn('shipments', 'transport_mode') &&
             Schema::hasColumn('shipment_legs', 'transport_mode')
         ) {
-            DB::table('shipment_legs')
-                ->join(
-                    'shipments',
-                    'shipment_legs.shipment_id',
-                    '=',
-                    'shipments.id'
+            DB::statement("
+                UPDATE shipment_legs
+                SET transport_mode = (
+                    SELECT shipments.transport_mode
+                    FROM shipments
+                    WHERE shipments.id = shipment_legs.shipment_id
                 )
-                ->whereNull('shipment_legs.transport_mode')
-                ->update([
-                    'shipment_legs.transport_mode' =>
-                        DB::raw('shipments.transport_mode'),
-                ]);
+                WHERE transport_mode IS NULL
+                AND EXISTS (
+                    SELECT 1
+                    FROM shipments
+                    WHERE shipments.id = shipment_legs.shipment_id
+                )
+            ");
         }
     }
 
