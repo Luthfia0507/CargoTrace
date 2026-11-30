@@ -177,6 +177,223 @@
         .panel { padding:16px; }
         #shipment-map { height:290px; }
     }
+
+    /* MOBILE DASHBOARD REDESIGN */
+
+    @media (max-width: 768px) {
+        .welcome {
+            min-height: auto;
+            padding: 22px 20px;
+            margin-bottom: 20px;
+            border-radius: 19px;
+            gap: 13px;
+        }
+
+        .welcome h1 {
+            font-size: clamp(20px, 5vw, 24px);
+            line-height: 1.3;
+        }
+
+        .welcome p {
+            font-size: 12px;
+            line-height: 1.65;
+        }
+
+        .welcome-tag {
+            padding: 9px 13px;
+            font-size: 10px;
+            border-radius: 10px;
+        }
+
+        .section-heading {
+            margin-bottom: 13px;
+        }
+
+        .section-heading h3 {
+            font-size: 16px;
+        }
+
+        .section-heading p {
+            font-size: 11px;
+            line-height: 1.5;
+        }
+
+        .metrics {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 11px;
+            margin-bottom: 19px;
+        }
+
+        .metric-link {
+            min-width: 0;
+        }
+
+        .metric {
+            min-height: 126px;
+            padding: 14px;
+            border-radius: 16px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+        }
+
+        .metric-top {
+            gap: 5px;
+            margin-bottom: 9px;
+        }
+
+        .metric-label {
+            font-size: 10px;
+            line-height: 1.35;
+        }
+
+        .metric-icon {
+            width: 30px;
+            height: 30px;
+            min-width: 30px;
+            border-radius: 9px;
+            font-size: 14px;
+        }
+
+        .metric h2 {
+            font-size: clamp(21px, 6vw, 27px);
+            line-height: 1.2;
+            overflow-wrap: anywhere;
+        }
+
+        .metric small {
+            display: block;
+            margin-top: 4px;
+            font-size: 9px;
+            line-height: 1.4;
+        }
+
+        .dashboard-grid,
+        .content-grid {
+            grid-template-columns: minmax(0, 1fr);
+            gap: 14px;
+            margin-top: 15px;
+            margin-bottom: 15px;
+        }
+
+        .panel {
+            width: 100%;
+            min-width: 0;
+            padding: 16px;
+            border-radius: 17px;
+        }
+
+        .panel-title {
+            align-items: flex-start;
+            margin-bottom: 15px;
+        }
+
+        .panel-title h3 {
+            font-size: 15px;
+        }
+
+        .panel-title span {
+            font-size: 10px;
+            line-height: 1.5;
+        }
+
+        #shipment-map {
+            height: 225px;
+            border-radius: 12px;
+        }
+
+        .chart-container {
+            height: 220px;
+            min-width: 0;
+        }
+
+        .content-grid {
+            margin-top: 15px;
+        }
+
+        .table-wrap {
+            width: 100%;
+            overflow-x: auto;
+            border-radius: 10px;
+            -webkit-overflow-scrolling: touch;
+        }
+
+        .table-wrap table {
+            min-width: 570px;
+            white-space: nowrap;
+        }
+
+        .table-wrap th {
+            padding: 11px 10px;
+            font-size: 9px;
+        }
+
+        .table-wrap td {
+            padding: 12px 10px;
+            font-size: 10px;
+        }
+
+        .exception-item {
+            padding: 13px 0;
+        }
+
+        .carrier-row {
+            padding: 12px 0;
+        }
+
+        .carrier-head {
+            font-size: 10px;
+        }
+
+        .footer-note {
+            margin-top: 20px;
+            padding: 0 10px;
+            font-size: 9px;
+            line-height: 1.6;
+        }
+    }
+
+    @media (max-width: 390px) {
+        .welcome {
+            padding: 19px 16px;
+        }
+
+        .metrics {
+            gap: 8px;
+        }
+
+        .metric {
+            min-height: 119px;
+            padding: 11px;
+        }
+
+        .metric-label {
+            font-size: 9px;
+        }
+
+        .metric-icon {
+            width: 27px;
+            height: 27px;
+            min-width: 27px;
+            font-size: 12px;
+        }
+
+        .metric small {
+            font-size: 8px;
+        }
+
+        .panel {
+            padding: 13px;
+        }
+
+        #shipment-map {
+            height: 205px;
+        }
+
+        .chart-container {
+            height: 200px;
+        }
+    }
 </style>
 
 @if(session('success'))
@@ -185,6 +402,7 @@
 
 <section class="welcome">
     <div class="welcome-decoration"></div>
+
     <div>
         <h1>Selamat Datang, {{ auth()->user()->name }}! 👋</h1>
         <p>
@@ -197,6 +415,7 @@
             @endif
         </p>
     </div>
+
     <div class="welcome-tag">
         @if($isCustomer)
             📦 Customer Dashboard
@@ -359,9 +578,11 @@
                     <span>{{ $carrier['name'] }}</span>
                     <span>{{ $carrier['delivered'] }}/{{ $carrier['total'] }} Delivered</span>
                 </div>
+
                 <div class="progress-track">
                     <div class="progress-fill" style="width:{{ $percentage }}%"></div>
                 </div>
+
                 <div class="carrier-meta">
                     {{ $percentage }}% selesai ·
                     {{ $carrier['in_transit'] }} dalam perjalanan
@@ -406,6 +627,7 @@
                         <th>STATUS</th>
                     </tr>
                 </thead>
+
                 <tbody>
                     @forelse($recentShipments ?? [] as $shipment)
                         @php
@@ -445,6 +667,7 @@
                             @endif
 
                             <td>{{ $shipment->carrier->name ?? '-' }}</td>
+
                             <td>
                                 <span class="status {{ $rawStatus }}">
                                     {{ $displayStatus }}
@@ -530,6 +753,9 @@ document.addEventListener('DOMContentLoaded', function () {
     const monthlyKeys = @json($monthlyKeys ?? []);
     const shipmentBaseUrl = @json(url('/shipments'));
 
+    // Membedakan Customer dari Admin dan Operator.
+    const isCustomer = @json($isCustomer);
+
     function escapeHtml(value) {
         return String(value ?? '').replace(/[&<>"']/g, function (character) {
             return {
@@ -541,6 +767,12 @@ document.addEventListener('DOMContentLoaded', function () {
             }[character];
         });
     }
+
+    /*
+    |--------------------------------------------------------------------------
+    | PETA PENGIRIMAN
+    |--------------------------------------------------------------------------
+    */
 
     if (typeof L !== 'undefined') {
         const map = L.map('shipment-map', {
@@ -570,6 +802,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
         shipmentData.forEach(function (shipment) {
             const points = shipment.points || [];
+
             if (!points.length) return;
 
             const routeCoordinates = points.map(function (point) {
@@ -628,6 +861,12 @@ document.addEventListener('DOMContentLoaded', function () {
             'Peta tidak dapat dimuat. Periksa koneksi internet.';
     }
 
+    /*
+    |--------------------------------------------------------------------------
+    | GRAFIK STATUS
+    |--------------------------------------------------------------------------
+    */
+
     if (
         typeof Chart !== 'undefined' &&
         statusValues.length &&
@@ -635,6 +874,7 @@ document.addEventListener('DOMContentLoaded', function () {
     ) {
         new Chart(document.getElementById('statusChart'), {
             type: 'doughnut',
+
             data: {
                 labels: statusLabels,
                 datasets: [{
@@ -648,20 +888,24 @@ document.addEventListener('DOMContentLoaded', function () {
                     hoverOffset: 7
                 }]
             },
+
             options: {
                 responsive: true,
                 maintainAspectRatio: false,
                 cutout: '68%',
+
                 onClick: function (event, elements) {
                     if (!elements.length) return;
 
                     const status = statusKeys[elements[0].index];
 
-                    if (status) {
+                    // Customer tidak diarahkan ke daftar operasional.
+                    if (!isCustomer && status) {
                         window.location.href = shipmentBaseUrl
                             + '?status=' + encodeURIComponent(status);
                     }
                 },
+
                 plugins: {
                     legend: {
                         position: 'bottom',
@@ -681,9 +925,16 @@ document.addEventListener('DOMContentLoaded', function () {
         document.getElementById('status-chart-empty').style.display = 'block';
     }
 
+    /*
+    |--------------------------------------------------------------------------
+    | GRAFIK TREN BULANAN
+    |--------------------------------------------------------------------------
+    */
+
     if (typeof Chart !== 'undefined') {
         new Chart(document.getElementById('monthlyChart'), {
             type: 'line',
+
             data: {
                 labels: monthlyLabels,
                 datasets: [{
@@ -701,31 +952,41 @@ document.addEventListener('DOMContentLoaded', function () {
                     pointBorderWidth: 3
                 }]
             },
+
             options: {
                 responsive: true,
                 maintainAspectRatio: false,
+
                 interaction: {
                     intersect: true,
                     mode: 'nearest'
                 },
+
                 onClick: function (event, elements) {
                     if (!elements.length) return;
 
                     const month = monthlyKeys[elements[0].index];
 
-                    if (month) {
+                    // Customer hanya melihat statistik shipment miliknya.
+                    if (!isCustomer && month) {
                         window.location.href = shipmentBaseUrl
                             + '?month=' + encodeURIComponent(month);
                     }
                 },
+
                 plugins: {
                     legend: { display: false }
                 },
+
                 scales: {
                     x: {
                         grid: { display: false },
-                        ticks: { color: '#829db1', font: { size: 10 } }
+                        ticks: {
+                            color: '#829db1',
+                            font: { size: 10 }
+                        }
                     },
+
                     y: {
                         beginAtZero: true,
                         ticks: {
