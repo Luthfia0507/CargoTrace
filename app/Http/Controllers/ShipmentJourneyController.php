@@ -11,12 +11,44 @@ use Illuminate\Validation\Rule;
 
 class ShipmentJourneyController extends Controller
 {
+    private function ensureShipmentAccess(Shipment $shipment): void
+    {
+        $role = strtolower(auth()->user()->role?->name ?? '');
+
+        if (in_array($role, ['admin', 'operator'], true)) {
+            return;
+        }
+
+        abort_unless($role === 'customer', 403);
+
+        $verifiedAt = session(
+            'customer_shipment_access.' . $shipment->id
+        );
+
+        if (!$verifiedAt) {
+            abort(403, 'Silakan verifikasi nomor resi terlebih dahulu.');
+        }
+
+        if (now()->timestamp - (int) $verifiedAt > 1800) {
+            session()->forget('customer_shipment_access.' . $shipment->id);
+
+            abort(403, 'Verifikasi telah kedaluwarsa. Silakan verifikasi kembali.');
+        }
+    }
+
+    private function ensureOperationalRole(): void
+    {
+        $role = strtolower(auth()->user()->role?->name ?? '');
+
+        abort_unless(in_array($role, ['admin', 'operator'], true), 403);
+    }
+
     public function index(Shipment $shipment)
     {
+        $this->ensureShipmentAccess($shipment);
+
         $legs = $this->getLegs($shipment);
 
-        // Ambil titik awal dan tujuan utama langsung dari Shipment.
-        // Keduanya tidak bergantung pada isi shipment_legs.
         $routeOrigin = DB::table('locations')
             ->where('id', $shipment->origin_location_id)
             ->first();
@@ -25,6 +57,19 @@ class ShipmentJourneyController extends Controller
             ->where('id', $shipment->destination_location_id)
             ->first();
 
+        // Customer menggunakan halaman khusus read-only.
+        $role = strtolower(auth()->user()->role?->name ?? '');
+
+        if ($role === 'customer') {
+            return view('journeys.customer', compact(
+                'shipment',
+                'legs',
+                'routeOrigin',
+                'routeDestination'
+            ));
+        }
+
+        // Admin dan Operator tetap menggunakan halaman Journey lama.
         $locations = DB::table('locations')
             ->orderBy('name')
             ->get();
@@ -49,6 +94,8 @@ class ShipmentJourneyController extends Controller
         Shipment $shipment,
         JourneyScheduleService $schedule
     ) {
+        $this->ensureOperationalRole();
+
         $data = $this->validateLeg($request, $shipment);
 
         $lastSequence = DB::table('shipment_legs')
@@ -82,6 +129,8 @@ class ShipmentJourneyController extends Controller
 
     public function edit(Shipment $shipment, $leg)
     {
+        $this->ensureOperationalRole();
+
         $leg = DB::table('shipment_legs')
             ->where('shipment_id', $shipment->id)
             ->where('id', $leg)
@@ -115,6 +164,8 @@ class ShipmentJourneyController extends Controller
         $leg,
         JourneyScheduleService $schedule
     ) {
+        $this->ensureOperationalRole();
+
         $existingLeg = DB::table('shipment_legs')
             ->where('shipment_id', $shipment->id)
             ->where('id', $leg)
@@ -162,6 +213,8 @@ class ShipmentJourneyController extends Controller
         $leg,
         JourneyScheduleService $schedule
     ) {
+        $this->ensureOperationalRole();
+
         $existingLeg = DB::table('shipment_legs')
             ->where('shipment_id', $shipment->id)
             ->where('id', $leg)
@@ -242,24 +295,9 @@ class ShipmentJourneyController extends Controller
     private function getLegs(Shipment $shipment)
     {
         return DB::table('shipment_legs as legs')
-            ->leftJoin(
-                'carriers',
-                'carriers.id',
-                '=',
-                'legs.carrier_id'
-            )
-            ->join(
-                'locations as origin',
-                'origin.id',
-                '=',
-                'legs.origin_location_id'
-            )
-            ->join(
-                'locations as destination',
-                'destination.id',
-                '=',
-                'legs.destination_location_id'
-            )
+            ->leftJoin('carriers', 'carriers.id', '=', 'legs.carrier_id')
+            ->join('locations as origin', 'origin.id', '=', 'legs.origin_location_id')
+            ->join('locations as destination', 'destination.id', '=', 'legs.destination_location_id')
             ->where('legs.shipment_id', $shipment->id)
             ->select(
                 'legs.*',
@@ -291,10 +329,7 @@ class ShipmentJourneyController extends Controller
                 Rule::in(['land', 'sea', 'air']),
             ],
             'carrier_id' => ['nullable', 'exists:carriers,id'],
-            'origin_location_id' => [
-                'required',
-                'exists:locations,id',
-            ],
+            'origin_location_id' => ['required', 'exists:locations,id'],
             'destination_location_id' => [
                 'required',
                 'different:origin_location_id',
@@ -309,10 +344,7 @@ class ShipmentJourneyController extends Controller
                     'delayed',
                 ]),
             ],
-            'actual_departure_at' => [
-                'nullable',
-                'date',
-            ],
+            'actual_departure_at' => ['nullable', 'date'],
             'actual_arrival_at' => [
                 'nullable',
                 'date',
@@ -321,10 +353,7 @@ class ShipmentJourneyController extends Controller
         ];
 
         if ($sequence === 1 || $legId === null) {
-            $rules['scheduled_departure_at'] = [
-                'nullable',
-                'date',
-            ];
+            $rules['scheduled_departure_at'] = ['nullable', 'date'];
         }
 
         return $request->validate($rules);
@@ -332,19 +361,11 @@ class ShipmentJourneyController extends Controller
 
     public function roadRoute(Shipment $shipment, int $leg)
     {
+        $this->ensureShipmentAccess($shipment);
+
         $route = DB::table('shipment_legs as legs')
-            ->join(
-                'locations as origin',
-                'origin.id',
-                '=',
-                'legs.origin_location_id'
-            )
-            ->join(
-                'locations as destination',
-                'destination.id',
-                '=',
-                'legs.destination_location_id'
-            )
+            ->join('locations as origin', 'origin.id', '=', 'legs.origin_location_id')
+            ->join('locations as destination', 'destination.id', '=', 'legs.destination_location_id')
             ->where('legs.shipment_id', $shipment->id)
             ->where('legs.id', $leg)
             ->select(
@@ -411,9 +432,7 @@ class ShipmentJourneyController extends Controller
                 throw new \RuntimeException('OSRM request failed.');
             }
 
-            $geometry = $response->json(
-                'routes.0.geometry.coordinates'
-            );
+            $geometry = $response->json('routes.0.geometry.coordinates');
 
             if (!$geometry) {
                 throw new \RuntimeException('Road route not found.');

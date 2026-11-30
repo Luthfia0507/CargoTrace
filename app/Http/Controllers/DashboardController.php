@@ -11,34 +11,15 @@ class DashboardController extends Controller
     public function index()
     {
         $user = auth()->user();
-        $role = $user->role?->name;
-
-        /*
-        |--------------------------------------------------------------------------
-        | Query dasar berdasarkan hak akses pengguna
-        |--------------------------------------------------------------------------
-        */
-
-        $baseQuery = Shipment::query();
+        $role = strtolower($user->role?->name ?? '');
 
         if ($role === 'customer') {
-            $customer = $user->customer;
-
-            if ($customer) {
-                $baseQuery->where(function ($query) use ($customer) {
-                    $query->where('sender_id', $customer->id)
-                        ->orWhere('recipient_id', $customer->id);
-                });
-            } else {
-                $baseQuery->whereRaw('1 = 0');
-            }
+            return redirect()->route('tracking.index');
         }
 
-        /*
-        |--------------------------------------------------------------------------
-        | Ringkasan pengiriman
-        |--------------------------------------------------------------------------
-        */
+        abort_unless(in_array($role, ['admin', 'operator'], true), 403);
+
+        $baseQuery = Shipment::query();
 
         $totalShipments = (clone $baseQuery)->count();
 
@@ -61,12 +42,6 @@ class DashboardController extends Controller
             })
             ->count();
 
-        /*
-        |--------------------------------------------------------------------------
-        | Kendala pengiriman
-        |--------------------------------------------------------------------------
-        */
-
         $shipmentIds = (clone $baseQuery)->select('id');
 
         $openExceptions = ShipmentException::whereIn(
@@ -83,12 +58,6 @@ class DashboardController extends Controller
             ->take(4)
             ->get();
 
-        /*
-        |--------------------------------------------------------------------------
-        | Pengiriman terbaru
-        |--------------------------------------------------------------------------
-        */
-
         $recentShipments = (clone $baseQuery)
             ->with([
                 'sender',
@@ -101,12 +70,6 @@ class DashboardController extends Controller
             ->take(6)
             ->get();
 
-        /*
-        |--------------------------------------------------------------------------
-        | Data peta perjalanan
-        |--------------------------------------------------------------------------
-        */
-
         $mapShipments = (clone $baseQuery)
             ->with([
                 'origin',
@@ -118,7 +81,6 @@ class DashboardController extends Controller
             ->take(100)
             ->get()
             ->map(function ($shipment) {
-
                 $routePoints = [];
 
                 if ($shipment->origin) {
@@ -142,7 +104,6 @@ class DashboardController extends Controller
                 $points = [];
 
                 foreach ($routePoints as $location) {
-
                     if (
                         $location->latitude === null ||
                         $location->longitude === null ||
@@ -182,12 +143,6 @@ class DashboardController extends Controller
             })
             ->values();
 
-        /*
-        |--------------------------------------------------------------------------
-        | Grafik status pengiriman
-        |--------------------------------------------------------------------------
-        */
-
         $statusLabels = [
             'PENDING' => 'Menunggu',
             'CREATED' => 'Dibuat',
@@ -210,7 +165,6 @@ class DashboardController extends Controller
         $chartStatusKeys = [];
 
         foreach ($statusData as $item) {
-
             $status = strtoupper($item->status ?? 'PENDING');
 
             $chartStatusKeys[] = $status;
@@ -221,20 +175,11 @@ class DashboardController extends Controller
             $chartStatusValues[] = (int) $item->total;
         }
 
-        /*
-        |--------------------------------------------------------------------------
-        | Grafik tren pengiriman enam bulan terakhir
-        |--------------------------------------------------------------------------
-        */
-
         $startMonth = Carbon::now()->startOfMonth()->subMonths(5);
         $endDate = Carbon::now();
 
         $monthlyData = (clone $baseQuery)
-            ->whereBetween('created_at', [
-                $startMonth,
-                $endDate,
-            ])
+            ->whereBetween('created_at', [$startMonth, $endDate])
             ->selectRaw('YEAR(created_at) as year, MONTH(created_at) as month, COUNT(*) as total')
             ->groupByRaw('YEAR(created_at), MONTH(created_at)')
             ->get()
@@ -247,7 +192,6 @@ class DashboardController extends Controller
         $monthlyKeys = [];
 
         for ($i = 0; $i < 6; $i++) {
-
             $month = $startMonth->copy()->addMonths($i);
             $key = $month->format('Y-m');
 
@@ -255,12 +199,6 @@ class DashboardController extends Controller
             $monthlyLabels[] = $month->translatedFormat('M Y');
             $monthlyValues[] = (int) ($monthlyData[$key]->total ?? 0);
         }
-
-        /*
-        |--------------------------------------------------------------------------
-        | Kirim data ke Dashboard
-        |--------------------------------------------------------------------------
-        */
 
         return view('dashboard', compact(
             'totalShipments',

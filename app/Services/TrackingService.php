@@ -40,11 +40,9 @@ class TrackingService
             }
 
             $originalStatus = strtoupper($shipment->status ?? 'CREATED');
-            $currentStatus = $originalStatus;
-
-            if ($currentStatus === 'PENDING') {
-                $currentStatus = 'CREATED';
-            }
+            $currentStatus = $originalStatus === 'PENDING'
+                ? 'CREATED'
+                : $originalStatus;
 
             $sameStatus = $newStatus === $currentStatus;
 
@@ -128,7 +126,7 @@ class TrackingService
                     'shipment.status_changed',
                     $shipment,
                     ['status' => $originalStatus],
-                    ['status' => $newStatus],
+                    ['status' => $newStatus]
                 );
 
                 $this->notifyCustomers($shipment, $newStatus, $event);
@@ -145,27 +143,28 @@ class TrackingService
         string $status,
         ShipmentEvent $event
     ): void {
-        $shipment->loadMissing(['sender.user', 'recipient.user']);
+        $customerUser = User::query()
+            ->whereHas('role', function ($query) {
+                $query->where('name', 'customer');
+            })
+            ->first();
 
-        $users = collect([
-            $shipment->sender?->user,
-            $shipment->recipient?->user,
-        ])->filter()->unique('id');
-
-        foreach ($users as $user) {
-            app(NotificationService::class)->send(
-                $user,
-                'shipment_status',
-                'Status Pengiriman Diperbarui',
-                "Pengiriman {$shipment->tracking_number} sekarang berstatus {$status}.",
-                $shipment,
-                [
-                    'status' => $status,
-                    'event_id' => $event->id,
-                    'event_time' => $event->event_time?->toISOString(),
-                ]
-            );
+        if (!$customerUser) {
+            return;
         }
+
+        app(NotificationService::class)->send(
+            $customerUser,
+            'shipment_status',
+            'Status Pengiriman Diperbarui',
+            "Pengiriman {$shipment->tracking_number} sekarang berstatus {$status}.",
+            $shipment,
+            [
+                'status' => $status,
+                'event_id' => $event->id,
+                'event_time' => $event->event_time?->toISOString(),
+            ]
+        );
     }
 
     public function getTimeline(Shipment $shipment)

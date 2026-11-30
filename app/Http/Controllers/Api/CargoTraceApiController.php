@@ -5,13 +5,13 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Shipment;
 use App\Models\ShipmentException;
+use App\Models\User;
 use App\Services\ShipmentService;
 use App\Services\TrackingService;
 use App\Services\EtaService;
 use App\Services\ExceptionService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rule;
 
 class CargoTraceApiController extends Controller
@@ -29,9 +29,11 @@ class CargoTraceApiController extends Controller
     |--------------------------------------------------------------------------
     */
 
-    private function user(Request $request)
+    private function user(Request $request): ?User
     {
-        return $request->attributes->get('api_user');
+        $user = $request->attributes->get('api_user');
+
+        return $user instanceof User ? $user : null;
     }
 
     private function role(Request $request): string
@@ -39,46 +41,11 @@ class CargoTraceApiController extends Controller
         return strtolower($this->user($request)?->role?->name ?? '');
     }
 
-    private function customerId(Request $request): ?int
-    {
-        $user = $this->user($request);
-
-        if (!$user) {
-            return null;
-        }
-
-        if (
-            Schema::hasTable('customers') &&
-            Schema::hasColumn('customers', 'user_id')
-        ) {
-            $id = DB::table('customers')
-                ->where('user_id', $user->id)
-                ->value('id');
-
-            return $id ? (int) $id : null;
-        }
-
-        return $user->customer?->id;
-    }
-
     private function isOwner(Request $request, Shipment $shipment): bool
     {
-        $role = $this->role($request);
-
-        if (in_array($role, ['admin', 'operator'], true)) {
-            return true;
-        }
-
-        if ($role !== 'customer') {
-            return false;
-        }
-
-        $customerId = $this->customerId($request);
-
-        return $customerId !== null && (
-            $shipment->sender_id == $customerId ||
-            $shipment->recipient_id == $customerId
-        );
+        // Customer bersama menggunakan verifikasi tracking melalui web.
+        // API shipment hanya dapat diakses Admin dan Operator.
+        return $this->canManageShipments($request);
     }
 
     private function canManageShipments(Request $request): bool
@@ -134,6 +101,10 @@ class CargoTraceApiController extends Controller
 
     public function shipments(Request $request)
     {
+        if (!$this->canManageShipments($request)) {
+            return $this->forbidden();
+        }
+
         $validated = $request->validate([
             'search' => 'nullable|string|max:255',
             'status' => 'nullable|string|max:50',
@@ -156,25 +127,6 @@ class CargoTraceApiController extends Controller
             'legs',
         ]);
 
-        if ($this->role($request) === 'customer') {
-            $customerId = $this->customerId($request);
-
-            if (!$customerId) {
-                return response()->json([
-                    'success' => true,
-                    'data' => [],
-                    'message' => 'No customer profile is associated with this account.',
-                ]);
-            }
-
-            $query->where(function ($q) use ($customerId) {
-                $q->where('sender_id', $customerId)
-                    ->orWhere('recipient_id', $customerId);
-            });
-        } elseif (!in_array($this->role($request), ['admin', 'operator'], true)) {
-            return $this->forbidden();
-        }
-
         if (!empty($validated['search'])) {
             $query->where(
                 'tracking_number',
@@ -192,19 +144,33 @@ class CargoTraceApiController extends Controller
         }
 
         if (!empty($validated['origin_location_id'])) {
-            $query->where('origin_location_id', $validated['origin_location_id']);
+            $query->where(
+                'origin_location_id',
+                $validated['origin_location_id']
+            );
         }
 
         if (!empty($validated['destination_location_id'])) {
-            $query->where('destination_location_id', $validated['destination_location_id']);
+            $query->where(
+                'destination_location_id',
+                $validated['destination_location_id']
+            );
         }
 
         if (!empty($validated['date_from'])) {
-            $query->whereDate('created_at', '>=', $validated['date_from']);
+            $query->whereDate(
+                'created_at',
+                '>=',
+                $validated['date_from']
+            );
         }
 
         if (!empty($validated['date_to'])) {
-            $query->whereDate('created_at', '<=', $validated['date_to']);
+            $query->whereDate(
+                'created_at',
+                '<=',
+                $validated['date_to']
+            );
         }
 
         $shipments = $query
@@ -251,11 +217,22 @@ class CargoTraceApiController extends Controller
         $validated = $request->validate([
             'tracking_number' => 'required|string|max:255|unique:shipments,tracking_number',
             'sender_id' => 'required|exists:customers,id',
-            'recipient_id' => 'required|exists:customers,id',
+            'recipient_id' => [
+                'required',
+                'different:sender_id',
+                'exists:customers,id',
+            ],
             'carrier_id' => 'nullable|exists:carriers,id',
             'origin_location_id' => 'required|exists:locations,id',
-            'destination_location_id' => 'required|exists:locations,id',
-            'transport_mode' => 'required|string|max:100',
+            'destination_location_id' => [
+                'required',
+                'different:origin_location_id',
+                'exists:locations,id',
+            ],
+            'transport_mode' => [
+                'required',
+                Rule::in(['land', 'sea', 'air']),
+            ],
             'package_description' => 'nullable|string',
             'weight' => 'nullable|numeric|min:0',
             'declared_value' => 'nullable|numeric|min:0',
@@ -264,7 +241,9 @@ class CargoTraceApiController extends Controller
         ]);
 
         $validated['status'] = 'CREATED';
-        $validated['currency'] = strtoupper($validated['currency'] ?? 'USD');
+        $validated['currency'] = strtoupper(
+            $validated['currency'] ?? 'USD'
+        );
 
         $shipment = $this->shipmentService->create($validated);
 
@@ -323,13 +302,40 @@ class CargoTraceApiController extends Controller
             'carrier_id' => 'sometimes|nullable|exists:carriers,id',
             'origin_location_id' => 'sometimes|required|exists:locations,id',
             'destination_location_id' => 'sometimes|required|exists:locations,id',
-            'transport_mode' => 'sometimes|required|string|max:100',
+            'transport_mode' => [
+                'sometimes',
+                'required',
+                Rule::in(['land', 'sea', 'air']),
+            ],
             'package_description' => 'sometimes|nullable|string',
             'weight' => 'sometimes|nullable|numeric|min:0',
             'declared_value' => 'sometimes|nullable|numeric|min:0',
             'currency' => 'sometimes|nullable|string|size:3',
             'estimated_delivery_at' => 'sometimes|nullable|date',
         ]);
+
+        $senderId = $validated['sender_id'] ?? $shipment->sender_id;
+        $recipientId = $validated['recipient_id'] ?? $shipment->recipient_id;
+
+        if ((string) $senderId === (string) $recipientId) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Sender dan recipient harus berbeda.',
+            ], 422);
+        }
+
+        $originId = $validated['origin_location_id']
+            ?? $shipment->origin_location_id;
+
+        $destinationId = $validated['destination_location_id']
+            ?? $shipment->destination_location_id;
+
+        if ((string) $originId === (string) $destinationId) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Lokasi asal dan tujuan harus berbeda.',
+            ], 422);
+        }
 
         if (isset($validated['currency'])) {
             $validated['currency'] = strtoupper($validated['currency']);
@@ -349,7 +355,8 @@ class CargoTraceApiController extends Controller
 
     public function destroyShipment(Request $request, int $id)
     {
-        if (!$this->isAdmin($request)) {
+        // Admin dan Operator sama-sama boleh menghapus shipment.
+        if (!$this->canManageShipments($request)) {
             return $this->forbidden();
         }
 
@@ -430,6 +437,12 @@ class CargoTraceApiController extends Controller
             return $this->notFound();
         }
 
+        $actor = $this->user($request);
+
+        if (!$actor) {
+            return $this->forbidden();
+        }
+
         $validated = $request->validate([
             'status' => [
                 'required',
@@ -438,7 +451,9 @@ class CargoTraceApiController extends Controller
                     'BOOKED',
                     'PICKED_UP',
                     'IN_TRANSIT',
+                    'DELAYED',
                     'DELIVERED',
+                    'CANCELLED',
                 ]),
             ],
             'description' => 'nullable|string',
@@ -454,7 +469,7 @@ class CargoTraceApiController extends Controller
         $event = $this->trackingService->addEvent(
             $shipment,
             $validated,
-            $this->user($request)
+            $actor
         );
 
         return response()->json([
@@ -639,6 +654,12 @@ class CargoTraceApiController extends Controller
             return $this->notFound();
         }
 
+        $actor = $this->user($request);
+
+        if (!$actor) {
+            return $this->forbidden();
+        }
+
         $validated = $request->validate([
             'shipment_event_id' => [
                 'nullable',
@@ -656,13 +677,15 @@ class CargoTraceApiController extends Controller
                     'DOCUMENTATION_ISSUE',
                 ]),
             ],
-            'severity' => 'nullable|in:low,medium,high',
+            'severity' => 'nullable|in:low,medium,high,critical',
             'description' => 'required|string',
         ]);
 
+        // ExceptionService::create membutuhkan User sebagai actor.
         $exception = $this->exceptionService->create(
             $shipment,
-            $validated
+            $validated,
+            $actor
         );
 
         return response()->json([
@@ -684,6 +707,12 @@ class CargoTraceApiController extends Controller
             return $this->notFound();
         }
 
+        $actor = $this->user($request);
+
+        if (!$actor) {
+            return $this->forbidden();
+        }
+
         $validated = $request->validate([
             'status' => 'sometimes|required|in:open,investigating,resolved',
             'type' => [
@@ -698,14 +727,42 @@ class CargoTraceApiController extends Controller
                     'DOCUMENTATION_ISSUE',
                 ]),
             ],
-            'severity' => 'sometimes|required|in:low,medium,high',
+            'severity' => 'sometimes|required|in:low,medium,high,critical',
             'description' => 'sometimes|required|string',
         ]);
+
+        // Memastikan status exception mengikuti urutan proses.
+        if (isset($validated['status'])) {
+            $currentStatus = strtolower($exception->status);
+            $newStatus = strtolower($validated['status']);
+
+            $allowedTransitions = [
+                'open' => ['investigating'],
+                'investigating' => ['resolved'],
+                'resolved' => [],
+            ];
+
+            $sameStatus = $currentStatus === $newStatus;
+
+            if (
+                !$sameStatus &&
+                !in_array(
+                    $newStatus,
+                    $allowedTransitions[$currentStatus] ?? [],
+                    true
+                )
+            ) {
+                return response()->json([
+                    'success' => false,
+                    'message' => "Exception status tidak dapat diubah dari {$currentStatus} menjadi {$newStatus}.",
+                ], 422);
+            }
+        }
 
         $exception = $this->exceptionService->update(
             $exception,
             $validated,
-            $this->user($request)
+            $actor
         );
 
         return response()->json([

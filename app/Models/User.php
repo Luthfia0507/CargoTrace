@@ -52,4 +52,9 @@ class User extends Authenticatable
     {
         return $this->hasMany(ShipmentException::class, 'resolved_by');
     }
+
+    public function notifications(): HasMany
+    {
+        return $this->hasMany(Notification::class);
+    }
 }

@@ -321,10 +321,49 @@
         </div>
 
         @php
-            $role = auth()->user()->role?->name;
+            $role = strtolower(auth()->user()->role?->name ?? '');
             $isAdmin = $role === 'admin';
-            $isOperator = $role === 'operator';
-            $isStaff = $isAdmin || $isOperator;
+            $isStaff = in_array($role, ['admin', 'operator'], true);
+
+            $unreadQuery = auth()->user()
+                ->notifications()
+                ->whereNull('read_at');
+
+            if ($role === 'customer') {
+                $verifiedShipments = session(
+                    'customer_shipment_access',
+                    []
+                );
+
+                $verifiedShipmentIds = [];
+
+                if (is_array($verifiedShipments)) {
+                    foreach ($verifiedShipments as $shipmentId => $verifiedAt) {
+                        $age = is_numeric($verifiedAt)
+                            ? now()->timestamp - (int) $verifiedAt
+                            : -1;
+
+                        if ($age >= 0 && $age <= 1800) {
+                            $verifiedShipmentIds[] = (int) $shipmentId;
+                        } else {
+                            session()->forget(
+                                'customer_shipment_access.' . $shipmentId
+                            );
+                        }
+                    }
+                }
+
+                if (empty($verifiedShipmentIds)) {
+                    $unreadQuery->whereRaw('1 = 0');
+                } else {
+                    $unreadQuery->whereIn(
+                        'shipment_id',
+                        array_unique($verifiedShipmentIds)
+                    );
+                }
+            }
+
+            $unreadNotifications = $unreadQuery->count();
         @endphp
 
         <div class="menu-label">MAIN MENU</div>
@@ -339,6 +378,20 @@
         class="nav-item {{ request()->routeIs('shipments.*') || request()->routeIs('tracking.*') ? 'active' : '' }}">
             <span class="nav-icon">📦</span>
             <span class="nav-text">Shipments</span>
+        </a>
+
+        <a href="{{ route('notifications.index') }}"
+        class="nav-item {{ request()->routeIs('notifications.*') ? 'active' : '' }}">
+            <span class="nav-icon">🔔</span>
+            <span class="nav-text">
+                Notifications
+
+                @if($unreadNotifications > 0)
+                    <span style="background:#e87979;color:white;border-radius:20px;padding:2px 7px;font-size:10px;margin-left:3px;">
+                        {{ $unreadNotifications }}
+                    </span>
+                @endif
+            </span>
         </a>
 
         @if($isStaff)
@@ -388,6 +441,12 @@
             class="nav-item {{ request()->routeIs('users.*') ? 'active' : '' }}">
                 <span class="nav-icon">👤</span>
                 <span class="nav-text">Users</span>
+            </a>
+
+            <a href="{{ route('audit-logs.index') }}"
+            class="nav-item {{ request()->routeIs('audit-logs.*') ? 'active' : '' }}">
+                <span class="nav-icon">📋</span>
+                <span class="nav-text">Audit Logs</span>
             </a>
         @endif
 
