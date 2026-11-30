@@ -8,18 +8,69 @@ use Carbon\Carbon;
 
 class DashboardController extends Controller
 {
+    private const CUSTOMER_ACCESS_MINUTES = 30;
+
     public function index()
     {
         $user = auth()->user();
         $role = strtolower($user->role?->name ?? '');
 
-        if ($role === 'customer') {
-            return redirect()->route('tracking.index');
+        abort_unless(
+            in_array($role, ['admin', 'operator', 'customer'], true),
+            403
+        );
+
+        $isCustomer = $role === 'customer';
+        $isOperator = $role === 'operator';
+
+        /*
+        |--------------------------------------------------------------------------
+        | DATA CUSTOMER YANG SUDAH DIVERIFIKASI
+        |--------------------------------------------------------------------------
+        */
+
+        if ($isCustomer) {
+            $access = session('customer_shipment_access', []);
+
+            if (!is_array($access)) {
+                $access = [];
+            }
+
+            $validAccess = [];
+            $currentTimestamp = now()->timestamp;
+
+            foreach ($access as $shipmentId => $verifiedAt) {
+                $verifiedAt = (int) $verifiedAt;
+
+                $isValid = $verifiedAt > 0
+                    && $verifiedAt <= $currentTimestamp
+                    && ($currentTimestamp - $verifiedAt)
+                        <= self::CUSTOMER_ACCESS_MINUTES * 60;
+
+                if ($isValid) {
+                    $validAccess[(int) $shipmentId] = $verifiedAt;
+                }
+            }
+
+            if (empty($validAccess)) {
+                session()->forget('customer_shipment_access');
+            } else {
+                session()->put('customer_shipment_access', $validAccess);
+            }
+
+            $verifiedIds = array_keys($validAccess);
+
+            $baseQuery = Shipment::query()
+                ->whereIn('id', $verifiedIds);
+        } else {
+            $baseQuery = Shipment::query();
         }
 
-        abort_unless(in_array($role, ['admin', 'operator'], true), 403);
-
-        $baseQuery = Shipment::query();
+        /*
+        |--------------------------------------------------------------------------
+        | STATISTIK UTAMA
+        |--------------------------------------------------------------------------
+        */
 
         $totalShipments = (clone $baseQuery)->count();
 
@@ -35,12 +86,40 @@ class DashboardController extends Controller
             ->where(function ($query) {
                 $query->where('status', 'DELAYED')
                     ->orWhere(function ($subQuery) {
-                        $subQuery->whereNotIn('status', ['DELIVERED', 'CANCELLED'])
+                        $subQuery
+                            ->whereNotIn('status', ['DELIVERED', 'CANCELLED'])
                             ->whereNotNull('estimated_delivery_at')
                             ->where('estimated_delivery_at', '<', now());
                     });
             })
             ->count();
+
+        /*
+        |--------------------------------------------------------------------------
+        | KETEPATAN WAKTU PENGIRIMAN
+        |--------------------------------------------------------------------------
+        */
+
+        $deliveredWithSchedule = (clone $baseQuery)
+            ->where('status', 'DELIVERED')
+            ->whereNotNull('delivered_at')
+            ->whereNotNull('estimated_delivery_at');
+
+        $onTimeEligible = (clone $deliveredWithSchedule)->count();
+
+        $onTimeDeliveries = (clone $deliveredWithSchedule)
+            ->whereColumn('delivered_at', '<=', 'estimated_delivery_at')
+            ->count();
+
+        $onTimeDeliveryRate = $onTimeEligible > 0
+            ? round(($onTimeDeliveries / $onTimeEligible) * 100, 1)
+            : 0;
+
+        /*
+        |--------------------------------------------------------------------------
+        | EXCEPTION
+        |--------------------------------------------------------------------------
+        */
 
         $shipmentIds = (clone $baseQuery)->select('id');
 
@@ -48,15 +127,24 @@ class DashboardController extends Controller
             'shipment_id',
             $shipmentIds
         )
-            ->where('status', 'open')
+            ->whereIn('status', ['open', 'investigating'])
             ->count();
 
         $latestExceptions = ShipmentException::with('shipment')
-            ->where('status', 'open')
-            ->whereIn('shipment_id', (clone $baseQuery)->select('id'))
+            ->whereIn('status', ['open', 'investigating'])
+            ->whereIn(
+                'shipment_id',
+                (clone $baseQuery)->select('id')
+            )
             ->latest()
-            ->take(4)
+            ->take(5)
             ->get();
+
+        /*
+        |--------------------------------------------------------------------------
+        | SHIPMENT TERBARU
+        |--------------------------------------------------------------------------
+        */
 
         $recentShipments = (clone $baseQuery)
             ->with([
@@ -67,8 +155,44 @@ class DashboardController extends Controller
                 'destination',
             ])
             ->latest()
-            ->take(6)
+            ->take(8)
             ->get();
+
+        /*
+        |--------------------------------------------------------------------------
+        | PERFORMA CARRIER
+        |--------------------------------------------------------------------------
+        */
+
+        $carrierShipments = (clone $baseQuery)
+            ->with('carrier')
+            ->whereNotNull('carrier_id')
+            ->get(['id', 'carrier_id', 'status']);
+
+        $carrierPerformance = $carrierShipments
+            ->groupBy('carrier_id')
+            ->map(function ($items) {
+                $carrier = $items->first()->carrier;
+
+                return [
+                    'name' => $carrier?->name ?? 'Carrier tidak diketahui',
+                    'total' => $items->count(),
+                    'delivered' => $items->where('status', 'DELIVERED')->count(),
+                    'in_transit' => $items->whereIn(
+                        'status',
+                        ['IN_TRANSIT', 'PICKED_UP']
+                    )->count(),
+                ];
+            })
+            ->sortByDesc('total')
+            ->take(5)
+            ->values();
+
+        /*
+        |--------------------------------------------------------------------------
+        | DATA PETA
+        |--------------------------------------------------------------------------
+        */
 
         $mapShipments = (clone $baseQuery)
             ->with([
@@ -138,10 +262,14 @@ class DashboardController extends Controller
                     'points' => $points,
                 ];
             })
-            ->filter(function ($shipment) {
-                return count($shipment['points']) > 0;
-            })
+            ->filter(fn ($shipment) => count($shipment['points']) > 0)
             ->values();
+
+        /*
+        |--------------------------------------------------------------------------
+        | GRAFIK STATUS
+        |--------------------------------------------------------------------------
+        */
 
         $statusLabels = [
             'PENDING' => 'Menunggu',
@@ -175,17 +303,27 @@ class DashboardController extends Controller
             $chartStatusValues[] = (int) $item->total;
         }
 
+        /*
+        |--------------------------------------------------------------------------
+        | GRAFIK TREN ENAM BULAN
+        |--------------------------------------------------------------------------
+        */
+
         $startMonth = Carbon::now()->startOfMonth()->subMonths(5);
         $endDate = Carbon::now();
 
         $monthlyData = (clone $baseQuery)
             ->whereBetween('created_at', [$startMonth, $endDate])
-            ->selectRaw('YEAR(created_at) as year, MONTH(created_at) as month, COUNT(*) as total')
+            ->selectRaw(
+                'YEAR(created_at) as year, MONTH(created_at) as month, COUNT(*) as total'
+            )
             ->groupByRaw('YEAR(created_at), MONTH(created_at)')
             ->get()
-            ->keyBy(function ($item) {
-                return sprintf('%04d-%02d', $item->year, $item->month);
-            });
+            ->keyBy(fn ($item) => sprintf(
+                '%04d-%02d',
+                $item->year,
+                $item->month
+            ));
 
         $monthlyLabels = [];
         $monthlyValues = [];
@@ -201,13 +339,20 @@ class DashboardController extends Controller
         }
 
         return view('dashboard', compact(
+            'role',
+            'isCustomer',
+            'isOperator',
             'totalShipments',
             'inTransitShipments',
             'deliveredShipments',
             'delayedShipments',
+            'onTimeDeliveryRate',
+            'onTimeEligible',
+            'onTimeDeliveries',
             'openExceptions',
             'recentShipments',
             'latestExceptions',
+            'carrierPerformance',
             'mapShipments',
             'chartStatusLabels',
             'chartStatusValues',

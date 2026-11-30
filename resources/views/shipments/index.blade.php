@@ -376,7 +376,7 @@
     <div>
         @if($isCustomer)
             <h1>Shipment Tracking 📦</h1>
-            <p>Masukkan nomor resi dan nomor telepon penerima untuk melihat pengiriman.</p>
+            <p>Masukkan nomor resi dan nomor telepon yang terdaftar sebagai pengirim atau penerima.</p>
         @else
             <h1>Shipment Management 📦</h1>
             <p>Kelola dan pantau seluruh data pengiriman.</p>
@@ -407,7 +407,7 @@
 
         <p class="verification-description">
             Untuk menjaga keamanan informasi, silakan masukkan nomor resi
-            dan nomor telepon penerima yang terdaftar pada pengiriman.
+            dan nomor telepon anda yang terdaftar pada pengiriman.
         </p>
 
         <form
@@ -431,12 +431,13 @@
             </div>
 
             <div>
-                <label for="recipient_phone">Nomor Telepon Penerima</label>
+                <label for="recipient_phone">Nomor Telepon Anda</label>
                 <input
                     type="tel"
                     id="recipient_phone"
                     name="recipient_phone"
-                    placeholder="Masukkan nomor telepon penerima"
+                    value="{{ old('recipient_phone') }}"
+                    placeholder="Masukkan nomor telepon Anda"
                     maxlength="30"
                     autocomplete="off"
                     required
@@ -450,8 +451,8 @@
 
         <div class="security-note">
             <strong>Catatan keamanan:</strong>
-            Nomor telepon digunakan hanya untuk verifikasi.
-            Informasi pengiriman akan ditampilkan apabila kedua data cocok.
+            Gunakan nomor telepon yang terdaftar pada data pengirim atau penerima.
+            Informasi pengiriman hanya ditampilkan jika nomor resi dan nomor telepon cocok.
             Akses hasil verifikasi berlaku selama 30 menit.
         </div>
     </div>

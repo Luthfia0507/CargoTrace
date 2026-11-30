@@ -9,6 +9,7 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use App\Services\TrackingService;
 use App\Services\ExceptionService;
+use Carbon\Carbon;
 
 class ShipmentController extends Controller
 {
@@ -43,21 +44,32 @@ class ShipmentController extends Controller
 
         abort_unless($this->role() === 'customer', 403);
 
-        $verifiedAt = session(
-            'customer_shipment_access.' . $shipment->id
-        );
+        $access = session('customer_shipment_access', []);
+        $verifiedAt = is_array($access)
+            ? ($access[$shipment->id] ?? null)
+            : null;
 
         if (!$verifiedAt) {
             abort(403, 'Silakan verifikasi nomor resi terlebih dahulu.');
         }
 
-        $expired = now()->timestamp - (int) $verifiedAt
-            > self::CUSTOMER_VERIFICATION_MINUTES * 60;
+        $verifiedAt = (int) $verifiedAt;
+        $currentTimestamp = now()->timestamp;
+
+        $expired = $verifiedAt <= 0
+            || $verifiedAt > $currentTimestamp
+            || ($currentTimestamp - $verifiedAt)
+                > self::CUSTOMER_VERIFICATION_MINUTES * 60;
 
         if ($expired) {
-            session()->forget('customer_shipment_access.' . $shipment->id);
+            session()->forget(
+                'customer_shipment_access.' . $shipment->id
+            );
 
-            abort(403, 'Verifikasi telah kedaluwarsa. Silakan verifikasi kembali.');
+            abort(
+                403,
+                'Verifikasi telah kedaluwarsa. Silakan verifikasi kembali.'
+            );
         }
     }
 
@@ -71,7 +83,11 @@ class ShipmentController extends Controller
         );
 
         $query = Shipment::with([
-            'sender', 'recipient', 'carrier', 'origin', 'destination',
+            'sender',
+            'recipient',
+            'carrier',
+            'origin',
+            'destination',
         ]);
 
         if ($role === 'customer') {
@@ -94,9 +110,44 @@ class ShipmentController extends Controller
             if ($request->filled('status')) {
                 $query->where('status', $request->status);
             }
+
+            if ($request->input('dashboard_filter') === 'in_transit') {
+                $query->whereIn('status', ['IN_TRANSIT', 'PICKED_UP']);
+            }
+
+            if ($request->input('dashboard_filter') === 'delayed') {
+                $query->where(function ($q) {
+                    $q->where('status', 'DELAYED')
+                        ->orWhere(function ($subQuery) {
+                            $subQuery
+                                ->whereNotIn('status', ['DELIVERED', 'CANCELLED'])
+                                ->whereNotNull('estimated_delivery_at')
+                                ->where('estimated_delivery_at', '<', now());
+                        });
+                });
+            }
+
+            if ($request->filled('month')) {
+                $month = $request->input('month');
+
+                if (preg_match('/^\d{4}-\d{2}$/', $month)) {
+                    try {
+                        $date = Carbon::createFromFormat('!Y-m', $month);
+
+                        if ($date && $date->format('Y-m') === $month) {
+                            $query->whereYear('created_at', $date->year)
+                                ->whereMonth('created_at', $date->month);
+                        }
+                    } catch (\Throwable $e) {
+                        // Abaikan filter bulan yang tidak valid.
+                    }
+                }
+            }
         }
 
-        $shipments = $query->latest()->paginate(10)->withQueryString();
+        $shipments = $query->latest()
+            ->paginate(10)
+            ->withQueryString();
 
         $trackingNumber = trim($request->input('tracking_number', ''));
         $trackingSearched = $request->filled('tracking_number');
@@ -109,9 +160,15 @@ class ShipmentController extends Controller
             $trackingNumber !== ''
         ) {
             $trackedShipment = Shipment::with([
-                'sender', 'recipient', 'carrier', 'origin',
-                'destination', 'items',
-            ])->where('tracking_number', $trackingNumber)->first();
+                'sender',
+                'recipient',
+                'carrier',
+                'origin',
+                'destination',
+                'items',
+            ])
+                ->where('tracking_number', $trackingNumber)
+                ->first();
 
             if ($trackedShipment) {
                 $trackingEvents = DB::table('shipment_events')
@@ -140,52 +197,83 @@ class ShipmentController extends Controller
             'recipient_phone' => ['required', 'string', 'max:30'],
         ]);
 
-        $shipment = Shipment::with('recipient')
+        $shipment = Shipment::with(['sender', 'recipient'])
             ->where('tracking_number', trim($data['tracking_number']))
             ->first();
 
         $providedPhone = $this->normalizePhone($data['recipient_phone']);
-        $storedPhone = $this->normalizePhone($shipment?->recipient?->phone);
 
-        $phoneMatches = $storedPhone !== ''
+        $senderPhone = $this->normalizePhone(
+            $shipment?->sender?->phone
+        );
+
+        $recipientPhone = $this->normalizePhone(
+            $shipment?->recipient?->phone
+        );
+
+        $senderMatches = $senderPhone !== ''
             && $providedPhone !== ''
-            && hash_equals($storedPhone, $providedPhone);
+            && hash_equals($senderPhone, $providedPhone);
 
-        if (!$shipment || !$phoneMatches) {
+        $recipientMatches = $recipientPhone !== ''
+            && $providedPhone !== ''
+            && hash_equals($recipientPhone, $providedPhone);
+
+        if (!$shipment || (!$senderMatches && !$recipientMatches)) {
             return back()
                 ->withErrors([
-                    'verification' => 'Nomor resi atau nomor telepon penerima tidak cocok.',
+                    'verification' => 'Nomor resi atau nomor telepon tidak cocok dengan data pengirim maupun penerima.',
                 ])
                 ->withInput([
                     'tracking_number' => $data['tracking_number'],
                 ]);
         }
 
-        session()->put(
-            'customer_shipment_access.' . $shipment->id,
-            now()->timestamp
-        );
+        /*
+         * Menyimpan akses shipment tanpa menghapus
+         * shipment lain yang sebelumnya sudah diverifikasi.
+         */
+        $access = session('customer_shipment_access', []);
+
+        if (!is_array($access)) {
+            $access = [];
+        }
+
+        $access[$shipment->id] = now()->timestamp;
+
+        session()->put('customer_shipment_access', $access);
 
         return redirect()
-            ->route('shipments.show', $shipment)
-            ->with('success', 'Verifikasi berhasil. Informasi pengiriman dapat dilihat.');
+            ->route('dashboard')
+            ->with(
+                'success',
+                'Verifikasi berhasil. Shipment '
+                    . $shipment->tracking_number
+                    . ' sudah ditambahkan ke Dashboard Anda.'
+            );
     }
 
     public function create()
     {
         abort_unless($this->isOperationalUser(), 403);
 
-        $customers = DB::table('customers')->orderBy('name')->get();
+        $customers = DB::table('customers')
+            ->orderBy('name')
+            ->get();
 
         $carriers = DB::table('carriers')
             ->where('is_active', true)
             ->orderBy('name')
             ->get();
 
-        $locations = DB::table('locations')->orderBy('name')->get();
+        $locations = DB::table('locations')
+            ->orderBy('name')
+            ->get();
 
         return view('shipments.create', compact(
-            'customers', 'carriers', 'locations'
+            'customers',
+            'carriers',
+            'locations'
         ));
     }
 
@@ -196,12 +284,16 @@ class ShipmentController extends Controller
         $data = $request->validate([
             'sender_id' => ['required', 'exists:customers,id'],
             'recipient_id' => [
-                'required', 'different:sender_id', 'exists:customers,id',
+                'required',
+                'different:sender_id',
+                'exists:customers,id',
             ],
             'carrier_id' => ['nullable', 'exists:carriers,id'],
             'origin_location_id' => ['required', 'exists:locations,id'],
             'destination_location_id' => [
-                'required', 'different:origin_location_id', 'exists:locations,id',
+                'required',
+                'different:origin_location_id',
+                'exists:locations,id',
             ],
             'transport_mode' => ['required', 'in:land,sea,air'],
             'package_description' => ['nullable', 'string'],
@@ -299,7 +391,8 @@ class ShipmentController extends Controller
             return $shipment;
         });
 
-        return redirect()->route('shipments.show', $shipment)
+        return redirect()
+            ->route('shipments.show', $shipment)
             ->with(
                 'success',
                 'Shipment berhasil ditambahkan. Tracking Number: '
@@ -308,9 +401,6 @@ class ShipmentController extends Controller
             );
     }
 
-    /**
-     * Menghapus shipment untuk Admin dan Operator.
-     */
     public function destroy(Shipment $shipment)
     {
         abort_unless($this->isOperationalUser(), 403);
@@ -329,19 +419,17 @@ class ShipmentController extends Controller
                     );
                 }
 
-                // Mengikuti mekanisme penghapusan Shipment yang digunakan API.
                 $lockedShipment->delete();
             });
         } catch (\RuntimeException $e) {
-            return redirect()->route('shipments.index')
+            return redirect()
+                ->route('shipments.index')
                 ->withErrors(['delete' => $e->getMessage()]);
         }
 
-        return redirect()->route('shipments.index')
-            ->with(
-                'success',
-                "Shipment {$trackingNumber} berhasil dihapus."
-            );
+        return redirect()
+            ->route('shipments.index')
+            ->with('success', "Shipment {$trackingNumber} berhasil dihapus.");
     }
 
     public function show(Shipment $shipment)
@@ -349,8 +437,16 @@ class ShipmentController extends Controller
         $this->ensureShipmentAccess($shipment);
 
         $shipment->load([
-            'sender', 'recipient', 'carrier', 'origin', 'destination',
-            'legs', 'events.location', 'events.updatedBy', 'exceptions', 'items',
+            'sender',
+            'recipient',
+            'carrier',
+            'origin',
+            'destination',
+            'legs',
+            'events.location',
+            'events.updatedBy',
+            'exceptions',
+            'items',
         ]);
 
         $statusTransitions = [
@@ -368,7 +464,9 @@ class ShipmentController extends Controller
         $locations = \App\Models\Location::orderBy('name')->get();
 
         return view('shipments.show', compact(
-            'shipment', 'allowedNextStatuses', 'locations'
+            'shipment',
+            'allowedNextStatuses',
+            'locations'
         ));
     }
 
@@ -380,8 +478,13 @@ class ShipmentController extends Controller
             'status' => [
                 'required',
                 Rule::in([
-                    'CREATED', 'BOOKED', 'PICKED_UP', 'IN_TRANSIT',
-                    'DELAYED', 'DELIVERED', 'CANCELLED',
+                    'CREATED',
+                    'BOOKED',
+                    'PICKED_UP',
+                    'IN_TRANSIT',
+                    'DELAYED',
+                    'DELIVERED',
+                    'CANCELLED',
                 ]),
             ],
             'description' => ['nullable', 'string', 'max:1000'],
@@ -393,7 +496,8 @@ class ShipmentController extends Controller
             $request->user()
         );
 
-        return redirect()->route('shipments.show', $shipment)
+        return redirect()
+            ->route('shipments.show', $shipment)
             ->with('success', 'Status shipment berhasil diperbarui.');
     }
 
@@ -426,7 +530,8 @@ class ShipmentController extends Controller
             $request->user()
         );
 
-        return redirect()->route('shipments.show', $shipment)
+        return redirect()
+            ->route('shipments.show', $shipment)
             ->with('success', 'Shipment exception berhasil ditambahkan.');
     }
 
@@ -437,8 +542,7 @@ class ShipmentController extends Controller
     ) {
         abort_unless($this->isOperationalUser(), 403);
 
-        $exceptionRecord = $shipment->exceptions()
-            ->findOrFail($exception);
+        $exceptionRecord = $shipment->exceptions()->findOrFail($exception);
 
         if ($exceptionRecord->status !== 'open') {
             return back()->withErrors([
@@ -452,7 +556,8 @@ class ShipmentController extends Controller
             $request->user()
         );
 
-        return redirect()->route('shipments.show', $shipment)
+        return redirect()
+            ->route('shipments.show', $shipment)
             ->with('success', 'Exception berhasil diubah menjadi INVESTIGATING.');
     }
 
@@ -463,8 +568,7 @@ class ShipmentController extends Controller
     ) {
         abort_unless($this->isOperationalUser(), 403);
 
-        $exceptionRecord = $shipment->exceptions()
-            ->findOrFail($exception);
+        $exceptionRecord = $shipment->exceptions()->findOrFail($exception);
 
         if ($exceptionRecord->status !== 'investigating') {
             return back()->withErrors([
@@ -478,7 +582,8 @@ class ShipmentController extends Controller
             $request->user()
         );
 
-        return redirect()->route('shipments.show', $shipment)
+        return redirect()
+            ->route('shipments.show', $shipment)
             ->with('success', 'Shipment exception berhasil diselesaikan.');
     }
 }
