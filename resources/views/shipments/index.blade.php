@@ -1,4 +1,3 @@
-
 @extends('layouts.app')
 
 @section('title', auth()->user()->role?->name === 'customer' ? 'Shipment Tracking' : 'Shipments')
@@ -279,6 +278,30 @@
         cursor: default;
     }
 
+    .action-buttons {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .edit-btn {
+        display: inline-block;
+        background: #e0f3ff;
+        color: #218fc5;
+        text-decoration: none;
+        padding: 8px 12px;
+        border-radius: 9px;
+        font-family: inherit;
+        font-size: 11px;
+        font-weight: 900;
+        transition: .2s ease;
+    }
+
+    .edit-btn:hover {
+        background: #269ed9;
+        color: white;
+    }
+
     .delete-btn {
         border: 0;
         background: #fff0f0;
@@ -526,6 +549,7 @@
                             <td>{{ $shipment->origin->name ?? '-' }}</td>
                             <td>{{ $shipment->destination->name ?? '-' }}</td>
                             <td>{{ $shipment->carrier->name ?? '-' }}</td>
+
                             <td>
                                 <span class="status {{ $statusClass }}">
                                     {{ $statusLabel }}
@@ -534,29 +558,39 @@
 
                             @if($canDelete)
                                 <td class="action-cell" onclick="event.stopPropagation()">
-                                    @if($isDelivered)
-                                        <button
-                                            type="button"
-                                            class="delete-btn"
-                                            disabled
-                                            title="Shipment yang sudah Delivered tidak dapat dihapus"
+                                    <div class="action-buttons">
+                                        <a
+                                            href="{{ route('shipments.edit', $shipment) }}"
+                                            class="edit-btn"
+                                            onclick="event.stopPropagation()"
                                         >
-                                            Protected
-                                        </button>
-                                    @else
-                                        <form
-                                            action="{{ route('shipments.destroy', $shipment) }}"
-                                            method="POST"
-                                            onsubmit="return confirm('Yakin ingin menghapus shipment {{ $shipment->tracking_number }}? Data yang dihapus tidak dapat dikembalikan.');"
-                                        >
-                                            @csrf
-                                            @method('DELETE')
+                                            Edit
+                                        </a>
 
-                                            <button type="submit" class="delete-btn">
-                                                Delete
+                                        @if($isDelivered)
+                                            <button
+                                                type="button"
+                                                class="delete-btn"
+                                                disabled
+                                                title="Shipment yang sudah Delivered tidak dapat dihapus"
+                                            >
+                                                Protected
                                             </button>
-                                        </form>
-                                    @endif
+                                        @else
+                                            <form
+                                                action="{{ route('shipments.destroy', $shipment) }}"
+                                                method="POST"
+                                                onsubmit="return confirm('Yakin ingin menghapus shipment {{ $shipment->tracking_number }}? Data yang dihapus tidak dapat dikembalikan.');"
+                                            >
+                                                @csrf
+                                                @method('DELETE')
+
+                                                <button type="submit" class="delete-btn">
+                                                    Delete
+                                                </button>
+                                            </form>
+                                        @endif
+                                    </div>
                                 </td>
                             @endif
                         </tr>
