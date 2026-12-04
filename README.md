@@ -1,541 +1,293 @@
-# LP_Beauty --- Inventory & Sales Management System
+# CargoTrace – Shipment Tracking and Logistics Management System
 
-Aplikasi web berbasis Laravel untuk membantu toko makeup dan skincare
-mengelola data produk, persediaan, pemasok, pembelian, penjualan, dan
-pengembalian barang. Proyek ini dikembangkan sebagai proyek terintegrasi
-mata kuliah **Web Programming 2** dengan fokus pada Laravel MVC,
-database relasional, validasi, autentikasi, otorisasi, serta konsistensi
-stok.
+CargoTrace is a web-based shipment tracking and logistics management application built with Laravel. It is designed to help logistics operators manage shipment information, monitor shipment progress, record tracking events, and handle delivery exceptions. Customers can verify shipment access and follow the progress of their shipments.
 
-> **Catatan status:** README ini disusun berdasarkan fitur dan struktur
-> proyek yang telah dibahas serta persyaratan pada PPT UTS. Sebelum
-> dikumpulkan, cocokkan bagian akun demo, seeder, ERD, screenshot, dan
-> hasil pengujian dengan isi repository yang benar-benar tersedia.
+> **Project status:** This README describes the database structure defined by the Laravel migrations supplied for this documentation. Feature availability should be checked against the current deployed application before the final project submission.
 
-## Daftar Isi
+## Table of Contents
+- [Project Overview](#project-overview)
+- [Objectives](#objectives)
+- [Key Modules](#key-modules)
+- [User Roles](#user-roles)
+- [Technology Stack](#technology-stack)
+- [Database Design](#database-design)
+- [Installation](#installation)
+- [Environment Configuration](#environment-configuration)
+- [Running the Application](#running-the-application)
+- [Demo Data and Accounts](#demo-data-and-accounts)
+- [Testing](#testing)
+- [Deployment](#deployment)
+- [Security Notes](#security-notes)
+- [Project Structure](#project-structure)
+- [Limitations and Future Improvements](#limitations-and-future-improvements)
 
--   [Gambaran Proyek](#gambaran-proyek)
--   [Tujuan](#tujuan)
--   [Teknologi](#teknologi)
--   [Fitur](#fitur)
--   [Peran Pengguna](#peran-pengguna)
--   [Aturan Bisnis dan Alur Stok](#aturan-bisnis-dan-alur-stok)
--   [Struktur Data dan Relasi](#struktur-data-dan-relasi)
--   [Arsitektur Aplikasi](#arsitektur-aplikasi)
--   [Persyaratan Sistem](#persyaratan-sistem)
--   [Instalasi dan Menjalankan
-    Aplikasi](#instalasi-dan-menjalankan-aplikasi)
--   [Konfigurasi Environment](#konfigurasi-environment)
--   [Akun Demo](#akun-demo)
--   [Pengujian](#pengujian)
--   [Dokumentasi Tambahan](#dokumentasi-tambahan)
--   [Keamanan](#keamanan)
--   [Batasan dan Catatan](#batasan-dan-catatan)
+## Project Overview
 
-## Gambaran Proyek
+Shipment visibility is important in logistics operations because senders, recipients, and operators need reliable information about shipment status and delivery progress. CargoTrace provides a centralized application for recording shipment details, organizing transport routes, maintaining shipment event history, and managing operational exceptions.
 
-LP_Beauty merupakan aplikasi pengelolaan inventaris dan transaksi untuk
-toko makeup dan skincare. Sistem menghubungkan data produk dengan
-kategori, pemasok, pembelian, penjualan, dan pergerakan stok sehingga
-perubahan persediaan dapat ditelusuri.
+The application uses a relational database to connect customers, carriers, locations, shipments, shipment legs, tracking events, and exceptions.
 
-Masalah yang ingin dibantu oleh sistem ini antara lain: - Pencatatan
-stok yang tidak sesuai dengan kondisi transaksi. - Risiko penjualan
-ketika stok tidak mencukupi. - Kesulitan melacak riwayat transaksi dan
-perubahan persediaan. - Kebutuhan pembatasan akses antara Admin dan
-Staff.
+## Objectives
 
-## Tujuan
+- Centralize shipment and logistics data.
+- Provide shipment tracking information through unique tracking numbers.
+- Record shipment progress as historical events.
+- Organize multi-stage shipment journeys.
+- Record and manage shipment exceptions.
+- Provide role-based access to application functions.
+- Present operational information through a dashboard.
 
-1.  Mengelola data produk, kategori, dan pemasok dalam satu aplikasi.
-2.  Mencatat pembelian dan penjualan beserta detail itemnya.
-3.  Memperbarui stok sesuai transaksi yang berhasil.
-4.  Menolak transaksi penjualan apabila stok tidak mencukupi.
-5.  Menyediakan riwayat pergerakan stok dan pengembalian barang.
-6.  Menerapkan autentikasi serta pembatasan akses berdasarkan peran
-    pengguna.
-7.  Menggunakan struktur Laravel MVC dan database relasional agar kode
-    lebih terorganisasi.
+## Key Modules
 
-## Teknologi
+The database schema and application structure support the following modules:
 
--   **Framework:** Laravel 13
--   **Bahasa:** PHP 8.3
--   **Database:** MySQL
--   **ORM:** Eloquent ORM
--   **Tampilan:** Blade, HTML, CSS, dan JavaScript
--   **Lingkungan pengembangan:** Laragon
--   **Dependency management:** Composer dan npm (jika aset frontend
-    memerlukannya)
+| Module | Description |
+|---|---|
+| Dashboard | Operational overview of shipment activity. |
+| Shipments | Shipment records, tracking numbers, sender, recipient, carrier, origin, destination, and delivery estimates. |
+| Shipment Items | Item-level cargo details, including quantity, weight, and volume. |
+| Shipment Journey | Ordered transport legs between locations. |
+| Tracking Events | Historical shipment status updates with event time, location, and user who recorded the update. |
+| Shipment Exceptions | Records operational problems, severity, status, detection time, and resolution information. |
+| Customers | Sender and recipient contact information. |
+| Carriers | Logistics carrier information. |
+| Locations | Location information and geographic coordinates. |
+| Users and Roles | User accounts and role assignment. |
+| Notifications | In-app notification records associated with users and optionally shipments. |
+| Audit Logs | Records actions and entity changes, including old and new values where available. |
 
-Versi yang tertulis adalah versi lingkungan pengembangan saat proyek
-diperiksa. Versi aktual dapat berbeda sesuai konfigurasi komputer yang
-menjalankan aplikasi.
+## User Roles
 
-## Fitur
+CargoTrace uses a `roles` table linked to `users` through `users.role_id`.
 
-### Autentikasi dan dashboard
+The application is designed around these operational roles:
 
--   Login dan logout.
--   Halaman yang memerlukan autentikasi.
--   Dashboard ringkas untuk Admin.
+- **Admin** – manages application data and administrative functions.
+- **Operator** – handles shipment operations, tracking updates, and exceptions.
+- **Customer** – accesses shipment information after customer shipment verification.
 
-### Data master
+Actual permissions are enforced by the application's authentication, middleware, and controller logic. Review the deployed application for the latest permission rules.
 
--   **Produk:** melihat daftar, detail, menambah, mengubah, dan
-    menghapus sesuai hak akses.
--   **SKU:** kode produk unik; pada formulir tambah produk, SKU dibuat
-    otomatis berdasarkan kategori.
--   **Kategori:** pengelolaan kategori produk.
--   **Supplier:** pengelolaan data pemasok.
+## Technology Stack
 
-### Transaksi pembelian
+| Technology | Purpose |
+|---|---|
+| PHP 8.3+ | Server-side programming language |
+| Laravel 12 | Backend web application framework |
+| MySQL 8+ | Relational database |
+| Blade | Server-rendered user interface |
+| HTML, CSS, JavaScript | Frontend structure and interactions |
+| Leaflet.js | Interactive map display, where enabled |
+| OpenStreetMap | Map tile data, where enabled |
+| Composer | PHP dependency management |
+| Node.js and npm | Frontend asset tooling |
+| Git and GitHub | Version control and source-code hosting |
+| Railway | Application deployment |
 
--   Mencatat pembelian dari pemasok.
--   Menyimpan detail produk dan kuantitas pada transaksi.
--   Stok bertambah ketika pembelian berhasil diproses.
+## Database Design
 
-### Transaksi penjualan
+The ERD below is generated from the migration files supplied with this project. It represents the foreign-key relationships declared in those migrations.
 
--   Mencatat penjualan dan detail barang.
--   Memeriksa ketersediaan stok.
--   Stok berkurang ketika penjualan berhasil.
--   Penjualan dengan stok yang tidak mencukupi seharusnya ditolak dengan
-    pesan yang sesuai.
+![CargoTrace Entity Relationship Diagram](docs/erd.png)
 
-### Pengembalian barang
+### Main Entities
 
--   Pengembalian dibuka dari **detail transaksi penjualan**, bukan
-    sebagai menu terpisah.
--   Pengembalian dikaitkan dengan transaksi asal.
--   Barang yang layak dijual kembali dapat menambah stok.
--   Barang rusak tidak menambah stok layak jual.
--   Pada pertukaran barang, stok produk pengganti disesuaikan sesuai
-    proses transaksi.
--   Riwayat perubahan stok terkait dapat dilihat melalui menu Manajemen
-    Stok.
+| Table | Purpose |
+|---|---|
+| `roles` | Stores role names and descriptions. |
+| `users` | Stores application user accounts and an optional role reference. |
+| `customers` | Stores sender/recipient contact details and an optional linked user account. |
+| `carriers` | Stores logistics carrier details. |
+| `locations` | Stores location names, types, addresses, scope, and coordinates. |
+| `shipments` | Stores the main shipment record and references its sender, recipient, carrier, origin, and destination. |
+| `shipment_items` | Stores cargo items belonging to a shipment. |
+| `shipment_legs` | Stores ordered transport stages for a shipment. |
+| `shipment_events` | Stores the historical tracking events of a shipment. |
+| `shipment_exceptions` | Stores shipment problems and their resolution details. |
+| `notifications` | Stores user notifications and an optional shipment reference. |
+| `audit_logs` | Stores action history and polymorphic-style entity identifiers. |
+| `api_tokens` | Stores hashed API tokens belonging to users. |
+| `personal_access_tokens` | Stores personal access tokens using Laravel's morph relationship. |
 
-### Manajemen stok
+### Important Relationships
 
--   Melihat riwayat pergerakan stok.
--   Mencatat penyesuaian stok manual sesuai kebutuhan, misalnya selisih
-    stok fisik atau barang rusak.
--   Riwayat membantu menelusuri alasan perubahan persediaan.
+- One role can be assigned to many users; each user can reference one role.
+- A customer can be linked to one user account. The `customers.user_id` field is nullable and unique.
+- A customer can be the sender of many shipments and can also be the recipient of many shipments.
+- A carrier can be assigned to many shipments and shipment legs.
+- A location can be referenced by many shipments as an origin or destination.
+- A shipment can contain many items, legs, tracking events, and exceptions.
+- A shipment leg belongs to one shipment and references an origin and destination location.
+- A tracking event belongs to one shipment and can optionally reference a shipment leg, location, and user.
+- A shipment exception belongs to one shipment and can optionally reference a tracking event and the user who resolved it.
+- A user can have many notifications and API tokens.
+- A notification can optionally reference a shipment.
 
-### Pencarian dan navigasi
+**Schema note:** `audit_logs.entity_type` and `audit_logs.entity_id` form a generic entity reference; the migration does not declare a foreign key to every possible entity table. `personal_access_tokens` uses Laravel's polymorphic `tokenable` columns. Framework tables such as `cache`, `jobs`, `sessions`, and password reset tables are omitted from the ERD because they are infrastructure tables rather than core logistics entities.
 
--   Pencarian produk berdasarkan informasi yang tersedia, termasuk nama,
-    merek, atau SKU.
--   Filter kategori produk.
--   Navigasi aplikasi menggunakan layout Blade yang digunakan bersama.
+## Installation
 
-## Peran Pengguna
+### 1. Clone the repository
 
-Hak akses diatur melalui middleware/role pada rute aplikasi. Gambaran
-fungsi yang dirancang:
-
-  -----------------------------------------------------------------------
-  Fungsi                                  Admin                     Staff
-  ------------------- ------------------------- -------------------------
-  Login dan logout                           Ya                        Ya
-
-  Melihat produk                             Ya                        Ya
-
-  Mengelola produk                           Ya                  Terbatas
-
-  Mengelola kategori                         Ya                     Tidak
-
-  Mengelola supplier                         Ya                     Tidak
-
-  Mengelola pembelian                        Ya        Sesuai konfigurasi
-                                                                 aplikasi
-
-  Melakukan penjualan                        Ya                        Ya
-
-  Memproses              Dirancang khusus Admin                     Tidak
-  pengembalian                                  
-
-  Manajemen stok             Sesuai konfigurasi        Sesuai konfigurasi
-                                       aplikasi                  aplikasi
-  -----------------------------------------------------------------------
-
-**Penting:** tabel ini menggambarkan rancangan akses yang dituju.
-Pastikan implementasi akhir di `routes/web.php`, middleware, controller,
-dan tampilan konsisten. Menyembunyikan tombol di tampilan saja tidak
-cukup; rute yang melakukan aksi juga harus dilindungi di server.
-
-## Aturan Bisnis dan Alur Stok
-
-### Pembelian
-
-1.  Pengguna memilih pemasok dan produk.
-2.  Sistem memvalidasi data serta kuantitas.
-3.  Sistem menyimpan transaksi beserta detail item.
-4.  Setelah transaksi berhasil, stok produk bertambah.
-
-### Penjualan
-
-1.  Staff/Admin memilih produk dan kuantitas.
-2.  Sistem memeriksa stok yang tersedia.
-3.  Sistem menghitung subtotal dan total di sisi server.
-4.  Sistem menyimpan transaksi beserta detail item.
-5.  Setelah transaksi berhasil, stok berkurang.
-6.  Jika stok tidak cukup, transaksi harus ditolak tanpa mengurangi
-    stok.
-
-### Pengembalian
-
-1.  Pengguna yang berwenang membuka detail penjualan.
-2.  Pengembalian diproses berdasarkan transaksi penjualan asal.
-3.  Sistem menyesuaikan stok berdasarkan kondisi barang dan jenis proses
-    pengembalian.
-4.  Pergerakan stok dicatat agar dapat ditelusuri.
-
-### Penyesuaian stok manual
-
-Penyesuaian digunakan untuk kejadian di luar transaksi
-pembelian/penjualan, seperti barang rusak, kehilangan, atau perbedaan
-antara stok fisik dan sistem. Penyesuaian sebaiknya menyertakan jenis
-perubahan, jumlah, dan alasan yang jelas.
-
-## Struktur Data dan Relasi
-
-Tabel utama yang digunakan atau diharapkan dalam sistem:
-
--   `users` --- akun pengguna dan peran.
--   `categories` --- kategori produk.
--   `products` --- data produk dan SKU.
--   `suppliers` --- data pemasok.
--   `purchases` --- header transaksi pembelian.
--   `purchase_items` --- detail item pembelian.
--   `sales` --- header transaksi penjualan.
--   `sale_items` --- detail item penjualan.
--   `stock_movements` --- riwayat pergerakan stok.
--   `sale_returns` --- data utama pengembalian.
--   `sale_return_items` --- detail item pengembalian.
-
-Relasi Eloquent yang relevan meliputi: - Category `hasMany` Products;
-Product `belongsTo` Category. - Supplier `hasMany` Purchases; Purchase
-`belongsTo` Supplier. - Purchase `hasMany` PurchaseItems; PurchaseItem
-`belongsTo` Purchase dan Product. - User `hasMany` Sales; Sale
-`belongsTo` User. - Sale `hasMany` SaleItems; SaleItem `belongsTo` Sale
-dan Product. - Product berelasi dengan item pembelian dan item
-penjualan. - Sale return terhubung ke transaksi penjualan dan detail
-item pengembalian sesuai model yang digunakan.
-
-Foreign key ditempatkan pada tabel yang menyimpan referensi ke data
-induk, misalnya `products.category_id`, `purchase_items.purchase_id`,
-dan `sale_items.sale_id`.
-
-### ERD
-
-Tambahkan gambar ERD final pada repository, misalnya dengan nama
-`docs/erd-lp-beauty.png`, lalu tampilkan di bawah ini setelah file
-tersebut tersedia:
-
-``` markdown
-![ERD LP_Beauty](docs/erd-lp-beauty.png)
+```bash
+git clone https://github.com/Luthfia0507/CargoTrace.git
+cd CargoTrace
 ```
 
-> Jangan menambahkan gambar placeholder sebagai ERD final. Pastikan
-> diagram sesuai dengan migration dan relasi yang benar-benar ada di
-> proyek.
+### 2. Install PHP dependencies
 
-## Arsitektur Aplikasi
-
-Aplikasi mengikuti pola Laravel MVC:
-
-1.  **Browser** mengirim request HTTP.
-2.  **Route** pada `routes/web.php` menentukan endpoint.
-3.  **Middleware** memeriksa autentikasi dan hak akses.
-4.  **Controller** memvalidasi request dan menjalankan alur aplikasi.
-5.  **Model/Eloquent** berinteraksi dengan database serta relasi.
-6.  **MySQL** menyimpan data transaksi dan persediaan.
-7.  **Blade View** menampilkan respons kepada pengguna.
-
-Validasi input harus dilakukan di sisi server. Nilai penting seperti
-harga, total transaksi, dan perubahan stok tidak boleh hanya dipercaya
-dari input browser.
-
-## Persyaratan Sistem
-
--   PHP sesuai versi yang didukung proyek (pengembangan dilakukan dengan
-    PHP 8.3).
--   Composer.
--   MySQL.
--   Node.js dan npm jika aset frontend perlu dibangun.
--   Git (opsional, untuk mengambil repository).
--   Ekstensi PHP yang dibutuhkan oleh Laravel dan driver database MySQL.
-
-## Instalasi dan Menjalankan Aplikasi
-
-### 1. Masuk ke folder proyek
-
-Jika proyek sudah ada di komputer:
-
-``` bash
-cd C:\laragon\www\lp-beauty
-```
-
-Jika mengambil proyek dari repository, gunakan URL repository milik
-proyek:
-
-``` bash
-git clone <URL_REPOSITORY>
-cd <NAMA_FOLDER_PROYEK>
-```
-
-Ganti placeholder dengan URL dan nama folder yang benar.
-
-### 2. Instal dependency PHP
-
-``` bash
+```bash
 composer install
 ```
 
-### 3. Siapkan file environment
+### 3. Install frontend dependencies
 
-Buat file `.env` dari contoh:
-
-**Windows Command Prompt:**
-
-``` bat
-copy .env.example .env
+```bash
+npm install
 ```
 
-**Git Bash / Linux / macOS:**
+### 4. Create the environment file
 
-``` bash
+```bash
 cp .env.example .env
 ```
 
-Jika file `.env` sudah tersedia pada instalasi lokal, jangan menimpanya
-secara tidak sengaja. Pastikan pengaturan database sesuai dengan MySQL
-lokal.
+On Windows Command Prompt, use:
 
-### 4. Buat application key
+```bat
+copy .env.example .env
+```
 
-``` bash
+### 5. Generate the application key
+
+```bash
 php artisan key:generate
 ```
 
-### 5. Atur database
+### 6. Configure the database
 
-Buat database kosong melalui MySQL/phpMyAdmin, lalu sesuaikan
-konfigurasi pada `.env`. Contoh:
+Create a MySQL database, then update the database settings in your `.env` file.
 
-``` dotenv
-APP_NAME=LP_Beauty
+### 7. Run migrations and seeders
+
+```bash
+php artisan migrate --seed
+```
+
+If the project uses a different seeder setup in the current branch, follow the seeder instructions included in the repository. Do not use `migrate:fresh` on a database containing data you need to keep.
+
+### 8. Build frontend assets
+
+```bash
+npm run build
+```
+
+## Environment Configuration
+
+Set the following values in `.env` according to your local environment:
+
+```dotenv
+APP_NAME=CargoTrace
 APP_ENV=local
+APP_KEY=
 APP_DEBUG=true
 APP_URL=http://127.0.0.1:8000
 
 DB_CONNECTION=mysql
 DB_HOST=127.0.0.1
 DB_PORT=3306
-DB_DATABASE=lp_beauty
+DB_DATABASE=cargotrace
 DB_USERNAME=root
 DB_PASSWORD=
 ```
 
-Sesuaikan nama database, username, password, dan port dengan lingkungan
-lokal. Jangan menyalin kredensial pribadi ke repository.
+Additional service credentials, if used, must be stored in environment variables and must never be committed to Git.
 
-### 6. Jalankan migration
+## Running the Application
 
-Periksa terlebih dahulu migration yang tersedia. Untuk database baru
-yang kosong:
+Start the Laravel development server:
 
-``` bash
-php artisan migrate
-```
-
-Seeder dapat dijalankan jika seeder proyek memang telah disiapkan dan
-ditinjau:
-
-``` bash
-php artisan db:seed
-```
-
-Jika ada seeder yang membuat akun demo atau data contoh, periksa isi
-file seeder sebelum menjalankannya. Jangan menggunakan `migrate:fresh`
-pada database yang berisi data penting karena perintah itu menghapus
-seluruh tabel sebelum membuatnya kembali.
-
-### 7. Siapkan aset frontend (jika diperlukan)
-
-``` bash
-npm install
-npm run build
-```
-
-Jika proyek tidak menggunakan proses build frontend, langkah ini mungkin
-tidak diperlukan.
-
-### 8. Jalankan aplikasi
-
-``` bash
+```bash
 php artisan serve
 ```
 
-Buka alamat berikut pada browser:
+Open the application at:
 
-``` text
+```text
 http://127.0.0.1:8000
 ```
 
-Untuk masuk, buka halaman login aplikasi. Pastikan MySQL/Laragon
-berjalan terlebih dahulu.
+For local development with Laragon, the project can also be placed inside Laragon's `www` directory and served through its configured local environment.
 
-## Konfigurasi Environment
+## Demo Data and Accounts
 
-File `.env` berisi konfigurasi lokal seperti: - Nama dan URL aplikasi. -
-Mode aplikasi dan pengaturan debug. - Koneksi database. - Konfigurasi
-session, cache, dan layanan lain yang digunakan.
+The project can use seeders to create initial roles and demonstration accounts. Use the credentials configured in the project's seeders or deployment environment.
 
-File `.env` **tidak boleh dimasukkan ke repository**. Repository
-sebaiknya menyertakan `.env.example` tanpa password atau rahasia. Untuk
-penggunaan production, `APP_DEBUG` harus dinonaktifkan dan konfigurasi
-keamanan diperiksa.
+> Do not publish real passwords, API keys, or private account credentials in this README. Add temporary demo credentials only when preparing a public demonstration, and change them when necessary.
 
-## Akun Demo
+## Testing
 
-Masukkan akun demo hanya setelah memastikan akun tersebut benar-benar
-tersedia melalui seeder atau telah dibuat secara sengaja di lingkungan
-demo.
+Run the automated test suite with:
 
-  Peran   Email/Username             Password
-  ------- -------------------------- --------------------------------
-  Admin   Isi setelah diverifikasi   Jangan simpan password pribadi
-  Staff   Isi setelah diverifikasi   Jangan simpan password pribadi
-
-Gunakan akun demo, bukan akun pribadi. Ganti password contoh sebelum
-presentasi atau penggunaan nyata. Jangan mengunggah password asli ke
-GitHub.
-
-## Pengujian
-
-Gunakan skenario berikut untuk memeriksa fungsi aplikasi. Isi hasil
-aktual setelah pengujian; jangan menandai lulus jika skenario belum
-dicoba.
-
-  --------------------------------------------------------------------------
-                    No. Skenario         Hasil yang       Hasil aktual
-                                         diharapkan       
-  --------------------- ---------------- ---------------- ------------------
-                      1 Membuka          Dialihkan ke     Belum dicatat
-                        dashboard tanpa  login atau       
-                        login            ditolak          
-
-                      2 Login dengan     Pengguna         Sudah diperiksa:
-                        kredensial benar berhasil masuk   berhasil
-
-                      3 SKU otomatis     SKU sesuai       Sudah diperiksa:
-                        saat memilih     prefix kategori  normal
-                        kategori         dan unik         
-
-                      4 Menambah produk  Produk tersimpan Belum dicatat pada
-                        dengan data                       checklist ini
-                        valid                             
-
-                      5 Memasukkan data  Validasi menolak Belum dicatat
-                        produk tidak     data dan         
-                        valid            menampilkan      
-                                         pesan            
-
-                      6 Pembelian        Stok bertambah   Belum dicatat
-                        berhasil         sesuai jumlah    
-
-                      7 Penjualan dengan Transaksi        Halaman/formulir
-                        stok cukup       berhasil dan     sudah diperiksa;
-                                         stok berkurang   skenario perubahan
-                                                          stok perlu diuji
-
-                      8 Penjualan        Transaksi        Belum dicatat
-                        melebihi stok    ditolak dan stok 
-                                         tidak berubah    
-
-                      9 Pengembalian     Stok diperbarui  Alur halaman sudah
-                        barang layak     sesuai aturan    diperiksa; hasil
-                        jual             pengembalian     perubahan stok
-                                                          perlu dicatat
-
-                     10 Pengembalian     Tidak menambah   Belum dicatat
-                        barang rusak     stok layak jual  
-
-                     11 Penyesuaian stok Stok dan riwayat Halaman/formulir
-                        manual           tercatat sesuai  sudah diperiksa;
-                                         input            penyimpanan perlu
-                                                          diuji
-
-                     12 Staff membuka    Akses ditolak    Periksa setiap
-                        fungsi khusus    oleh server      rute yang dibatasi
-                        Admin                             
-
-                     13 Pencarian dan    Hasil sesuai     Sudah diperiksa:
-                        filter produk    kata             normal
-                                         kunci/filter     
-
-                     14 Relasi dan       Tabel serta      Migration telah
-                        migration        relasi sesuai    tercatat berjalan;
-                                         skema            relasi perlu
-                                                          diverifikasi
-                                                          terhadap kode
-  --------------------------------------------------------------------------
-
-### Perintah pemeriksaan yang berguna
-
-``` bash
-php artisan about
-php artisan migrate:status
-php artisan route:list
+```bash
+php artisan test
 ```
 
-Jalankan perintah pemeriksaan tersebut dari folder proyek. Hindari
-perintah yang menghapus tabel saat menggunakan database berisi data.
+Tests should cover authentication, role-based authorization, shipment validation, tracking event creation, shipment status rules, and exception handling. Add or update tests whenever business rules change.
 
-## Dokumentasi Tambahan
+## Deployment
 
-Sesuai kebutuhan pengumpulan proyek, lengkapi repository dengan:
+CargoTrace is configured for cloud deployment. The deployed application URL used for the project is:
 
--   `docs/erd-lp-beauty.png` --- ERD final yang sesuai dengan migration.
--   `docs/screenshots/` --- screenshot login, dashboard, produk,
-    pembelian, penjualan, detail pengembalian, dan manajemen stok.
--   `docs/test-cases.md` --- skenario uji beserta hasil aktual atau
-    bukti pengujian.
--   Informasi akun demo yang aman, tanpa password pribadi.
--   Penjelasan singkat relasi Eloquent, aturan stok, dan pembatasan
-    peran.
+[CargoTrace – Production Application](https://cargotrace-production-2965a44b.up.railway.app)
 
-Pastikan screenshot tidak memperlihatkan informasi pribadi atau rahasia.
+Deployment configuration may differ from local development. Configure production environment variables in the hosting provider, run migrations carefully, and keep `APP_DEBUG=false` in production.
 
-## Keamanan
+## Security Notes
 
--   Semua halaman dan aksi sensitif harus dilindungi autentikasi serta
-    otorisasi server-side.
--   Gunakan validasi Laravel pada request yang diterima.
--   Pertahankan proteksi CSRF pada formulir web.
--   Password harus disimpan menggunakan hashing, bukan teks biasa.
--   Gunakan escaping output pada Blade untuk data pengguna.
--   Gunakan foreign key dan unique constraint yang sesuai.
--   Untuk transaksi yang mengubah beberapa tabel, pertimbangkan database
-    transaction agar data tidak tersimpan sebagian ketika terjadi
-    kegagalan.
--   Jangan commit `.env`, password, API key, atau data pribadi.
--   Jangan gunakan `APP_DEBUG=true` pada production.
+- Keep `.env` out of version control.
+- Never commit database passwords, API keys, or private tokens.
+- Use Laravel's password hashing and request validation.
+- Protect restricted pages and actions with server-side authentication and authorization.
+- Use HTTPS in production.
+- Avoid exposing stack traces or sensitive application details to end users.
 
-## Batasan dan Catatan
+## Project Structure
 
--   README ini menjelaskan tujuan dan alur fitur LP_Beauty. Detail yang
-    belum diverifikasi pada kode perlu dicocokkan sebelum pengumpulan.
--   ERD, screenshot, dan akun demo harus ditambahkan berdasarkan artefak
-    yang benar-benar ada; jangan mengklaim lampiran yang belum dibuat.
--   Pastikan daftar fitur dan tabel pada README cocok dengan migration,
-    model, controller, route, dan tampilan versi akhir.
--   Jika repository akan dinilai pada komputer bersih, lakukan uji
-    instalasi dari clone baru dan database kosong bila waktu
-    memungkinkan.
--   Mahasiswa harus dapat menjelaskan kode dan aturan bisnis yang
-    dikumpulkan, khususnya relasi Eloquent, validasi stok, perhitungan
-    total di server, transaksi database, serta middleware untuk
-    pembatasan akses.
+```text
+CargoTrace/
+├── app/
+│   ├── Http/
+│   │   ├── Controllers/
+│   │   └── Middleware/
+│   ├── Models/
+│   └── Services/
+├── database/
+│   ├── migrations/
+│   └── seeders/
+├── docs/
+│   └── erd.png
+├── resources/
+│   └── views/
+├── routes/
+├── public/
+├── .env.example
+└── README.md
+```
+
+## Limitations and Future Improvements
+
+Potential improvements for a logistics tracking system include:
+
+- Expanding automated tests for all role and shipment workflows.
+- Completing and documenting the REST API contract and Postman collection.
+- Adding or extending external geocoding/weather integrations with proper timeout and error handling.
+- Improving notification delivery and audit-log coverage.
+- Adding more operational reports and data export options.
+- Maintaining updated technical documentation as the database and application evolve.
+
+---
+
+## Academic Project
+
+CargoTrace is developed as an individual Web Programming 2 final project. The project demonstrates Laravel application development, relational database design, shipment workflow management, tracking history, role-based access, and deployment.

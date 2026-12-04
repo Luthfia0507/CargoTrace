@@ -350,6 +350,33 @@
         color: white;
     }
 
+    /* TOMBOL EDIT SHIPMENT */
+    .shipment-detail-page .edit-detail-btn {
+        display: inline-block;
+        background: #269ed9;
+        color: white;
+        border: 1px solid #269ed9;
+        border-radius: 10px;
+        padding: 11px 16px;
+        font-size: 11px;
+        font-weight: 900;
+        text-decoration: none;
+        transition: .2s;
+    }
+
+    .shipment-detail-page .edit-detail-btn:hover {
+        background: #168bc5;
+        border-color: #168bc5;
+        color: white;
+    }
+
+    .shipment-detail-page .header-actions {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+    }
+
     @media(max-width: 700px) {
         .shipment-detail-page .header {
             align-items: flex-start;
@@ -433,17 +460,24 @@
 <div class="shipment-detail-page">
 
     <a href="{{ route('shipments.index') }}" class="back">
-        ← Back to Shipments
+        ← Kembali ke Daftar Pengiriman
     </a>
 
     <div class="header">
         <div>
-            <h1>Detail Shipments 📦</h1>
+            <h1>Detail Pengiriman 📦</h1>
             <p class="sub">Informasi lengkap pengiriman dan riwayat pelacakan</p>
         </div>
 
-        <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
+        <div class="header-actions">
             <div class="tracking">{{ $shipment->tracking_number }}</div>
+
+            @if($isOperator)
+                <a href="{{ route('shipments.edit', $shipment) }}"
+                   class="edit-detail-btn">
+                    ✏ Edit Shipment
+                </a>
+            @endif
 
             <a href="{{ route('shipments.journey.index', $shipment) }}"
                class="journey-btn">

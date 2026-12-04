@@ -15,6 +15,7 @@ use App\Http\Controllers\UserController;
 use App\Http\Controllers\EtaDelayController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\AuditLogController;
+use App\Http\Controllers\ShipmentEditController;
 
 Route::get('/', function () {
     return redirect()->route('login');
@@ -97,6 +98,13 @@ Route::middleware('auth')->group(function () {
 
         Route::put('/shipments/{shipment}/status', [ShipmentController::class, 'updateStatus'])
             ->name('shipments.status');
+
+            // EDIT SHIPMENT
+        Route::get('/shipments/{shipment}/edit', [ShipmentEditController::class, 'edit'])
+            ->name('shipments.edit');
+
+        Route::put('/shipments/{shipment}', [ShipmentEditController::class, 'update'])
+            ->name('shipments.update');
 
         // EXCEPTIONS
         Route::get('/exceptions', [ExceptionController::class, 'index'])
