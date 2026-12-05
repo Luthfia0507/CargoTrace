@@ -9,6 +9,7 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use App\Services\TrackingService;
 use App\Services\ExceptionService;
+use App\Services\NotificationService;
 use Carbon\Carbon;
 
 class ShipmentController extends Controller
@@ -128,7 +129,6 @@ class ShipmentController extends Controller
             ->paginate(10)
             ->withQueryString();
 
-        // Fitur pencarian tracking tetap tersedia untuk Admin dan Operator.
         $trackingNumber = trim($request->input('tracking_number', ''));
         $trackingSearched = $request->filled('tracking_number');
         $trackedShipment = null;
@@ -292,7 +292,7 @@ class ShipmentController extends Controller
                 'updated_at' => now(),
             ]);
 
-            DB::table('shipment_events')->insert([
+            $eventId = DB::table('shipment_events')->insertGetId([
                 'shipment_id' => $shipment->id,
                 'shipment_leg_id' => null,
                 'location_id' => $data['origin_location_id'],
@@ -303,6 +303,18 @@ class ShipmentController extends Controller
                 'created_at' => now(),
                 'updated_at' => now(),
             ]);
+
+            app(NotificationService::class)->sendToShipmentCustomers(
+                $shipment,
+                'shipment_created',
+                'Pengiriman Baru Dibuat',
+                "Pengiriman {$shipment->tracking_number} telah berhasil dibuat dan saat ini berstatus CREATED.",
+                [
+                    'status' => 'CREATED',
+                    'event_id' => $eventId,
+                    'tracking_number' => $shipment->tracking_number,
+                ]
+            );
 
             return $shipment;
         });
@@ -350,7 +362,6 @@ class ShipmentController extends Controller
 
     public function show(Shipment $shipment)
     {
-        // Customer hanya boleh membuka shipment miliknya sendiri.
         if ($this->role() === 'customer') {
             $customerId = $this->customerId();
 

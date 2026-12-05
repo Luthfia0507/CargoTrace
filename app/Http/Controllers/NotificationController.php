@@ -4,49 +4,10 @@ namespace App\Http\Controllers;
 
 use App\Models\Notification;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class NotificationController extends Controller
 {
-    private const CUSTOMER_VERIFICATION_SECONDS = 1800;
-
-    /**
-     * Mengambil shipment Customer yang sudah diverifikasi
-     * dan masa verifikasinya belum habis.
-     */
-    private function verifiedCustomerShipmentIds(Request $request): array
-    {
-        // Session disimpan sebagai array bertingkat.
-        $verifiedShipments = $request->session()->get(
-            'customer_shipment_access',
-            []
-        );
-
-        if (!is_array($verifiedShipments)) {
-            return [];
-        }
-
-        $validShipmentIds = [];
-
-        foreach ($verifiedShipments as $shipmentId => $verifiedAt) {
-            $age = is_numeric($verifiedAt)
-                ? now()->timestamp - (int) $verifiedAt
-                : -1;
-
-            if (
-                $age >= 0 &&
-                $age <= self::CUSTOMER_VERIFICATION_SECONDS
-            ) {
-                $validShipmentIds[] = (int) $shipmentId;
-            } else {
-                $request->session()->forget(
-                    'customer_shipment_access.' . $shipmentId
-                );
-            }
-        }
-
-        return array_values(array_unique($validShipmentIds));
-    }
-
     /**
      * Query notifikasi sesuai hak akses pengguna.
      */
@@ -64,12 +25,19 @@ class NotificationController extends Controller
             ->where('user_id', $user->id);
 
         if ($role === 'customer') {
-            $shipmentIds = $this->verifiedCustomerShipmentIds($request);
+            $customerId = DB::table('customers')
+                ->where('user_id', $user->id)
+                ->value('id');
 
-            if (empty($shipmentIds)) {
+            if (!$customerId) {
                 $query->whereRaw('1 = 0');
             } else {
-                $query->whereIn('shipment_id', $shipmentIds);
+                $query->whereHas('shipment', function ($shipmentQuery) use ($customerId) {
+                    $shipmentQuery->where(function ($q) use ($customerId) {
+                        $q->where('sender_id', $customerId)
+                            ->orWhere('recipient_id', $customerId);
+                    });
+                });
             }
         }
 

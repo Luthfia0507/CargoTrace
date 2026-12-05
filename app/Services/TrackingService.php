@@ -40,6 +40,7 @@ class TrackingService
             }
 
             $originalStatus = strtoupper($shipment->status ?? 'CREATED');
+
             $currentStatus = $originalStatus === 'PENDING'
                 ? 'CREATED'
                 : $originalStatus;
@@ -128,43 +129,26 @@ class TrackingService
                     ['status' => $originalStatus],
                     ['status' => $newStatus]
                 );
-
-                $this->notifyCustomers($shipment, $newStatus, $event);
             }
 
             $shipment->save();
 
+            if ($statusChanged) {
+                app(NotificationService::class)->sendToShipmentCustomers(
+                    $shipment,
+                    'shipment_status',
+                    'Status Pengiriman Diperbarui',
+                    "Pengiriman {$shipment->tracking_number} sekarang berstatus {$newStatus}.",
+                    [
+                        'status' => $newStatus,
+                        'event_id' => $event->id,
+                        'event_time' => $eventTime->toISOString(),
+                    ]
+                );
+            }
+
             return $event->fresh(['shipment', 'location']);
         });
-    }
-
-    private function notifyCustomers(
-        Shipment $shipment,
-        string $status,
-        ShipmentEvent $event
-    ): void {
-        $customerUser = User::query()
-            ->whereHas('role', function ($query) {
-                $query->where('name', 'customer');
-            })
-            ->first();
-
-        if (!$customerUser) {
-            return;
-        }
-
-        app(NotificationService::class)->send(
-            $customerUser,
-            'shipment_status',
-            'Status Pengiriman Diperbarui',
-            "Pengiriman {$shipment->tracking_number} sekarang berstatus {$status}.",
-            $shipment,
-            [
-                'status' => $status,
-                'event_id' => $event->id,
-                'event_time' => $event->event_time?->toISOString(),
-            ]
-        );
     }
 
     public function getTimeline(Shipment $shipment)
