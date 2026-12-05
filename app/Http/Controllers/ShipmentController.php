@@ -13,8 +13,6 @@ use Carbon\Carbon;
 
 class ShipmentController extends Controller
 {
-    private const CUSTOMER_VERIFICATION_MINUTES = 30;
-
     private function role(): string
     {
         return strtolower(auth()->user()->role?->name ?? '');
@@ -25,17 +23,10 @@ class ShipmentController extends Controller
         return in_array($this->role(), ['admin', 'operator'], true);
     }
 
-    private function normalizePhone(?string $phone): string
-    {
-        $digits = preg_replace('/\D+/', '', (string) $phone);
-
-        if (str_starts_with($digits, '62')) {
-            $digits = '0' . substr($digits, 2);
-        }
-
-        return $digits;
-    }
-
+    /**
+     * Memastikan Customer hanya dapat membuka shipment
+     * yang melibatkan dirinya sebagai pengirim atau penerima.
+     */
     private function ensureShipmentAccess(Shipment $shipment): void
     {
         if ($this->isOperationalUser()) {
@@ -44,35 +35,27 @@ class ShipmentController extends Controller
 
         abort_unless($this->role() === 'customer', 403);
 
-        $access = session('customer_shipment_access', []);
-        $verifiedAt = is_array($access)
-            ? ($access[$shipment->id] ?? null)
-            : null;
+        $customer = auth()->user()->customer;
 
-        if (!$verifiedAt) {
-            abort(403, 'Silakan verifikasi nomor resi terlebih dahulu.');
-        }
+        abort_unless(
+            $customer,
+            403,
+            'Akun Customer belum terhubung dengan data pelanggan.'
+        );
 
-        $verifiedAt = (int) $verifiedAt;
-        $currentTimestamp = now()->timestamp;
+        $hasAccess = (int) $shipment->sender_id === (int) $customer->id
+            || (int) $shipment->recipient_id === (int) $customer->id;
 
-        $expired = $verifiedAt <= 0
-            || $verifiedAt > $currentTimestamp
-            || ($currentTimestamp - $verifiedAt)
-                > self::CUSTOMER_VERIFICATION_MINUTES * 60;
-
-        if ($expired) {
-            session()->forget(
-                'customer_shipment_access.' . $shipment->id
-            );
-
-            abort(
-                403,
-                'Verifikasi telah kedaluwarsa. Silakan verifikasi kembali.'
-            );
-        }
+        abort_unless(
+            $hasAccess,
+            403,
+            'Anda tidak memiliki akses ke shipment ini.'
+        );
     }
 
+    /**
+     * Menampilkan daftar shipment.
+     */
     public function index(Request $request)
     {
         $role = $this->role();
@@ -91,7 +74,18 @@ class ShipmentController extends Controller
         ]);
 
         if ($role === 'customer') {
-            $query->whereRaw('1 = 0');
+            $customer = auth()->user()->customer;
+
+            abort_unless(
+                $customer,
+                403,
+                'Akun Customer belum terhubung dengan data pelanggan.'
+            );
+
+            $query->where(function ($q) use ($customer) {
+                $q->where('sender_id', $customer->id)
+                    ->orWhere('recipient_id', $customer->id);
+            });
         } else {
             if ($request->filled('search')) {
                 $search = $request->search;
@@ -188,71 +182,25 @@ class ShipmentController extends Controller
         ));
     }
 
+    /**
+     * Kompatibilitas dengan form verifikasi lama.
+     * Customer tidak perlu lagi memverifikasi resi dan nomor telepon.
+     */
     public function verifyCustomerTracking(Request $request)
     {
         abort_unless($this->role() === 'customer', 403);
 
-        $data = $request->validate([
-            'tracking_number' => ['required', 'string', 'max:100'],
-            'recipient_phone' => ['required', 'string', 'max:30'],
-        ]);
-
-        $shipment = Shipment::with(['sender', 'recipient'])
-            ->where('tracking_number', trim($data['tracking_number']))
-            ->first();
-
-        $providedPhone = $this->normalizePhone($data['recipient_phone']);
-
-        $senderPhone = $this->normalizePhone(
-            $shipment?->sender?->phone
-        );
-
-        $recipientPhone = $this->normalizePhone(
-            $shipment?->recipient?->phone
-        );
-
-        $senderMatches = $senderPhone !== ''
-            && $providedPhone !== ''
-            && hash_equals($senderPhone, $providedPhone);
-
-        $recipientMatches = $recipientPhone !== ''
-            && $providedPhone !== ''
-            && hash_equals($recipientPhone, $providedPhone);
-
-        if (!$shipment || (!$senderMatches && !$recipientMatches)) {
-            return back()
-                ->withErrors([
-                    'verification' => 'Nomor resi atau nomor telepon tidak cocok dengan data pengirim maupun penerima.',
-                ])
-                ->withInput([
-                    'tracking_number' => $data['tracking_number'],
-                ]);
-        }
-
-        /*
-         * Menyimpan akses shipment tanpa menghapus
-         * shipment lain yang sebelumnya sudah diverifikasi.
-         */
-        $access = session('customer_shipment_access', []);
-
-        if (!is_array($access)) {
-            $access = [];
-        }
-
-        $access[$shipment->id] = now()->timestamp;
-
-        session()->put('customer_shipment_access', $access);
-
         return redirect()
-            ->route('dashboard')
+            ->route('tracking.index')
             ->with(
                 'success',
-                'Verifikasi berhasil. Shipment '
-                    . $shipment->tracking_number
-                    . ' sudah ditambahkan ke Dashboard Anda.'
+                'Akun Customer Anda sudah terhubung. Tidak perlu verifikasi nomor resi dan nomor telepon lagi.'
             );
     }
 
+    /**
+     * Form tambah shipment.
+     */
     public function create()
     {
         abort_unless($this->isOperationalUser(), 403);
@@ -277,6 +225,9 @@ class ShipmentController extends Controller
         ));
     }
 
+    /**
+     * Menyimpan shipment baru.
+     */
     public function store(Request $request)
     {
         abort_unless($this->isOperationalUser(), 403);
@@ -401,6 +352,9 @@ class ShipmentController extends Controller
             );
     }
 
+    /**
+     * Menghapus shipment.
+     */
     public function destroy(Shipment $shipment)
     {
         abort_unless($this->isOperationalUser(), 403);
@@ -432,6 +386,9 @@ class ShipmentController extends Controller
             ->with('success', "Shipment {$trackingNumber} berhasil dihapus.");
     }
 
+    /**
+     * Detail shipment.
+     */
     public function show(Shipment $shipment)
     {
         $this->ensureShipmentAccess($shipment);
@@ -470,6 +427,9 @@ class ShipmentController extends Controller
         ));
     }
 
+    /**
+     * Memperbarui status shipment.
+     */
     public function updateStatus(Request $request, Shipment $shipment)
     {
         abort_unless($this->isOperationalUser(), 403);
@@ -501,6 +461,9 @@ class ShipmentController extends Controller
             ->with('success', 'Status shipment berhasil diperbarui.');
     }
 
+    /**
+     * Menambahkan exception.
+     */
     public function storeException(Request $request, Shipment $shipment)
     {
         abort_unless($this->isOperationalUser(), 403);
@@ -535,6 +498,9 @@ class ShipmentController extends Controller
             ->with('success', 'Shipment exception berhasil ditambahkan.');
     }
 
+    /**
+     * Memulai investigasi exception.
+     */
     public function investigateException(
         Request $request,
         Shipment $shipment,
@@ -561,6 +527,9 @@ class ShipmentController extends Controller
             ->with('success', 'Exception berhasil diubah menjadi INVESTIGATING.');
     }
 
+    /**
+     * Menyelesaikan exception.
+     */
     public function resolveException(
         Request $request,
         Shipment $shipment,

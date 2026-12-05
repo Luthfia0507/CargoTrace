@@ -9,7 +9,6 @@ use Carbon\Carbon;
 
 class DashboardController extends Controller
 {
-    private const CUSTOMER_VERIFICATION_MINUTES = 30;
 
     public function index()
     {
@@ -27,36 +26,20 @@ class DashboardController extends Controller
 
         /*
         |--------------------------------------------------------------------------
-        | BATASI DATA CUSTOMER BERDASARKAN RESI TERVERIFIKASI
+        | DATA SHIPMENT CUSTOMER
         |--------------------------------------------------------------------------
         */
 
-        $verifiedIds = [];
+        $customer = null;
 
         if ($isCustomer) {
-            $access = session('customer_shipment_access', []);
-            $validAccess = [];
-            $currentTimestamp = now()->timestamp;
+            $customer = $user->customer;
 
-            foreach ((array) $access as $shipmentId => $verifiedAt) {
-                $verifiedAt = (int) $verifiedAt;
-
-                $isValid = $verifiedAt > 0
-                    && $verifiedAt <= $currentTimestamp
-                    && ($currentTimestamp - $verifiedAt)
-                        <= self::CUSTOMER_VERIFICATION_MINUTES * 60;
-
-                if ($isValid) {
-                    $validAccess[(int) $shipmentId] = $verifiedAt;
-                }
-            }
-
-            if ($validAccess) {
-                session()->put('customer_shipment_access', $validAccess);
-                $verifiedIds = array_keys($validAccess);
-            } else {
-                session()->forget('customer_shipment_access');
-            }
+            abort_unless(
+                $customer,
+                403,
+                'Akun Customer belum terhubung dengan data pelanggan.'
+            );
         }
 
         /*
@@ -68,9 +51,11 @@ class DashboardController extends Controller
         $baseQuery = Shipment::query();
 
         if ($isCustomer) {
-            $baseQuery->whereIn('id', $verifiedIds);
+            $baseQuery->where(function ($query) use ($customer) {
+                $query->where('sender_id', $customer->id)
+                    ->orWhere('recipient_id', $customer->id);
+            });
         }
-
         $shipments = (clone $baseQuery)
             ->with([
                 'sender',

@@ -1,4 +1,3 @@
-
 @extends('layouts.app')
 
 @section('title', 'Pelanggan')
@@ -67,7 +66,7 @@
 
     .customer-table {
         width:100%;
-        min-width:750px;
+        min-width:900px;
         border-collapse:collapse;
     }
 
@@ -118,6 +117,58 @@
     .success-notice { background:#e5f7ed; color:#32845d; }
     .error-notice { background:#fff0f0; color:#c65e5e; }
 
+    .credential-notice {
+        background:#eaf7ff;
+        border:1px solid #ccecff;
+        color:#31536c;
+        padding:18px;
+        border-radius:13px;
+        margin-bottom:18px;
+    }
+
+    .credential-notice h3 {
+        margin:0 0 8px;
+        color:#193d59;
+        font-size:16px;
+    }
+
+    .credential-row {
+        display:flex;
+        justify-content:space-between;
+        gap:12px;
+        flex-wrap:wrap;
+        padding:8px 0;
+        border-bottom:1px solid #d8edf9;
+        font-size:13px;
+    }
+
+    .credential-row:last-of-type {
+        border-bottom:0;
+    }
+
+    .credential-value {
+        font-weight:900;
+        color:#168dc9;
+        overflow-wrap:anywhere;
+    }
+
+    .credential-warning {
+        margin-top:12px;
+        font-size:11px;
+        line-height:1.6;
+        color:#718da2;
+    }
+
+    .account-badge {
+        display:inline-block;
+        padding:6px 9px;
+        border-radius:20px;
+        background:#e0f7eb;
+        color:#278a69;
+        font-size:10px;
+        font-weight:900;
+    }
+
     .empty-state {
         padding:40px;
         text-align:center;
@@ -145,6 +196,40 @@
 @if(session('error'))
     <div class="notice error-notice">
         {{ session('error') }}
+    </div>
+@endif
+
+@if(session('newCustomerCredentials'))
+    @php
+        $credentials = session('newCustomerCredentials');
+    @endphp
+
+    <div class="credential-notice">
+        <h3>🎉 Akun Customer Berhasil Dibuat</h3>
+
+        <p style="font-size:12px;margin-bottom:12px;">
+            Simpan informasi login berikut dan berikan kepada Customer.
+        </p>
+
+        <div class="credential-row">
+            <span>Nama Customer</span>
+            <strong>{{ $credentials['name'] }}</strong>
+        </div>
+
+        <div class="credential-row">
+            <span>Username</span>
+            <span class="credential-value">{{ $credentials['username'] }}</span>
+        </div>
+
+        <div class="credential-row">
+            <span>Password awal</span>
+            <span class="credential-value">{{ $credentials['password'] }}</span>
+        </div>
+
+        <div class="credential-warning">
+            Password ini hanya ditampilkan pada halaman ini setelah akun dibuat.
+            Pastikan Customer menyimpannya dengan aman.
+        </div>
     </div>
 @endif
 
@@ -183,7 +268,8 @@
                     <th>Kontak</th>
                     <th>Negara</th>
                     <th>Jumlah Pengiriman</th>
-                    <th>Status</th>
+                    <th>Akun Login</th>
+                    <th>Aksi</th>
                 </tr>
             </thead>
 
@@ -204,6 +290,18 @@
 
                         <td>
                             {{ $customer->shipments_sent_count + $customer->shipments_received_count }}
+                        </td>
+
+                        <td>
+                            @if($customer->user)
+                                <span class="account-badge">
+                                    {{ $customer->user->username }}
+                                </span>
+                            @else
+                                <span style="color:#c87540;font-size:11px;">
+                                    Belum tersedia
+                                </span>
+                            @endif
                         </td>
 
                         <td>

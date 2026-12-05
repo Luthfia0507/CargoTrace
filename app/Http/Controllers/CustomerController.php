@@ -3,17 +3,36 @@
 namespace App\Http\Controllers;
 
 use App\Models\Customer;
+use App\Models\Role;
+use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 class CustomerController extends Controller
 {
+    private function customerUsername(int $customerId): string
+    {
+        return 'customer' . str_pad(
+            (string) $customerId,
+            3,
+            '0',
+            STR_PAD_LEFT
+        );
+    }
+
+    private function customerAccountEmail(int $customerId): string
+    {
+        return 'customer' . $customerId . '@cargotrace.local';
+    }
+
     public function index(Request $request)
     {
         $search = trim($request->input('search', ''));
 
         $customers = Customer::query()
+            ->with('user')
             ->when($search, function ($query) use ($search) {
                 $query->where(function ($q) use ($search) {
                     $q->where('name', 'like', "%{$search}%")
@@ -43,22 +62,54 @@ class CustomerController extends Controller
     {
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
-            'email' => ['nullable', 'email', 'max:255', 'unique:customers,email'],
+            'email' => [
+                'nullable',
+                'email',
+                'max:255',
+                'unique:customers,email',
+            ],
             'phone' => ['nullable', 'string', 'max:255'],
             'company' => ['nullable', 'string', 'max:255'],
             'address' => ['nullable', 'string'],
             'country' => ['required', 'string', 'max:100'],
         ]);
 
-        Customer::create($data);
+        $credentials = DB::transaction(function () use ($data) {
+            $role = Role::where('name', 'customer')->firstOrFail();
+
+            $customer = Customer::create($data);
+
+            $username = $this->customerUsername($customer->id);
+            $temporaryPassword = Str::random(14);
+
+            $user = User::create([
+                'name' => $customer->name,
+                'username' => $username,
+                'email' => $this->customerAccountEmail($customer->id),
+                'password' => $temporaryPassword,
+                'role_id' => $role->id,
+            ]);
+
+            $customer->user()->associate($user);
+            $customer->save();
+
+            return [
+                'name' => $customer->name,
+                'username' => $username,
+                'password' => $temporaryPassword,
+            ];
+        });
 
         return redirect()
             ->route('customers.index')
-            ->with('success', 'Customer successfully added.');
+            ->with('success', 'Customer dan akun login berhasil dibuat.')
+            ->with('newCustomerCredentials', $credentials);
     }
 
     public function show(Customer $customer)
     {
+        $customer->load('user');
+
         $shipments = DB::table('shipments')
             ->where(function ($query) use ($customer) {
                 $query->where('sender_id', $customer->id)
@@ -94,7 +145,15 @@ class CustomerController extends Controller
             'country' => ['required', 'string', 'max:100'],
         ]);
 
-        $customer->update($data);
+        DB::transaction(function () use ($customer, $data) {
+            $customer->update($data);
+
+            if ($customer->user) {
+                $customer->user->update([
+                    'name' => $customer->name,
+                ]);
+            }
+        });
 
         return redirect()
             ->route('customers.index')
@@ -111,13 +170,22 @@ class CustomerController extends Controller
         if ($isUsed) {
             return redirect()
                 ->route('customers.index')
-                ->with('error', 'This customer cannot be deleted because it is linked to shipment records.');
+                ->with(
+                    'error',
+                    'Customer tidak dapat dihapus karena masih terhubung dengan data shipment.'
+                );
         }
 
-        $customer->delete();
+        DB::transaction(function () use ($customer) {
+            if ($customer->user) {
+                $customer->user->delete();
+            }
+
+            $customer->delete();
+        });
 
         return redirect()
             ->route('customers.index')
-            ->with('success', 'Customer successfully deleted.');
+            ->with('success', 'Customer dan akun loginnya berhasil dihapus.');
     }
 }

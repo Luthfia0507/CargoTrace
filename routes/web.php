@@ -1,4 +1,3 @@
-
 <?php
 
 use Illuminate\Support\Facades\Route;
@@ -46,6 +45,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/shipments', [ShipmentController::class, 'index'])
         ->name('shipments.index');
 
+    // ROUTE LAMA DIPERTAHANKAN SEMENTARA UNTUK KOMPATIBILITAS VIEW
     Route::post('/tracking/verify', [ShipmentController::class, 'verifyCustomerTracking'])
         ->middleware('throttle:5,1')
         ->name('tracking.verify');
@@ -64,7 +64,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/shipments/{shipment}/journey/{leg}/road-route', [ShipmentJourneyController::class, 'roadRoute'])
         ->name('shipments.journey.road-route');
 
-    // NOTIFICATIONS: ADMIN, OPERATOR, CUSTOMER
+    // NOTIFICATIONS
     Route::get('/notifications', [NotificationController::class, 'index'])
         ->name('notifications.index');
 
@@ -74,7 +74,7 @@ Route::middleware('auth')->group(function () {
     Route::patch('/notifications/{notification}/read', [NotificationController::class, 'markAsRead'])
         ->name('notifications.read');
 
-    // AUDIT LOGS: ADMIN ONLY
+    // ADMIN ONLY
     Route::middleware('role:admin')->group(function () {
         Route::get('/audit-logs', [AuditLogController::class, 'index'])
             ->name('audit-logs.index');
@@ -83,7 +83,7 @@ Route::middleware('auth')->group(function () {
             ->except(['show']);
     });
 
-    // ETA & DELAY: ADMIN DAN OPERATOR
+    // ADMIN DAN OPERATOR
     Route::middleware('role:admin,operator')->group(function () {
 
         Route::get('/eta-delay', [EtaDelayController::class, 'index'])
@@ -99,7 +99,7 @@ Route::middleware('auth')->group(function () {
         Route::put('/shipments/{shipment}/status', [ShipmentController::class, 'updateStatus'])
             ->name('shipments.status');
 
-            // EDIT SHIPMENT
+        // EDIT SHIPMENT
         Route::get('/shipments/{shipment}/edit', [ShipmentEditController::class, 'edit'])
             ->name('shipments.edit');
 
@@ -139,6 +139,7 @@ Route::middleware('auth')->group(function () {
         // MASTER DATA
         Route::resource('customers', CustomerController::class);
         Route::resource('carriers', CarrierController::class);
+
         Route::resource('locations', LocationController::class)
             ->except(['show']);
     });

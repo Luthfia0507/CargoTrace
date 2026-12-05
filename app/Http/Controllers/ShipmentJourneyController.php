@@ -13,7 +13,8 @@ class ShipmentJourneyController extends Controller
 {
     private function ensureShipmentAccess(Shipment $shipment): void
     {
-        $role = strtolower(auth()->user()->role?->name ?? '');
+        $user = auth()->user();
+        $role = strtolower($user->role?->name ?? '');
 
         if (in_array($role, ['admin', 'operator'], true)) {
             return;
@@ -21,26 +22,37 @@ class ShipmentJourneyController extends Controller
 
         abort_unless($role === 'customer', 403);
 
-        $verifiedAt = session(
-            'customer_shipment_access.' . $shipment->id
+        $customer = $user->customer;
+
+        abort_unless(
+            $customer,
+            403,
+            'Akun Customer belum terhubung dengan data pelanggan.'
         );
 
-        if (!$verifiedAt) {
-            abort(403, 'Silakan verifikasi nomor resi terlebih dahulu.');
-        }
+        $hasAccess = DB::table('shipments')
+            ->where('id', $shipment->id)
+            ->where(function ($query) use ($customer) {
+                $query->where('sender_id', $customer->id)
+                    ->orWhere('recipient_id', $customer->id);
+            })
+            ->exists();
 
-        if (now()->timestamp - (int) $verifiedAt > 1800) {
-            session()->forget('customer_shipment_access.' . $shipment->id);
-
-            abort(403, 'Verifikasi telah kedaluwarsa. Silakan verifikasi kembali.');
-        }
+        abort_unless(
+            $hasAccess,
+            403,
+            'Anda tidak memiliki akses ke perjalanan shipment ini.'
+        );
     }
 
     private function ensureOperationalRole(): void
     {
         $role = strtolower(auth()->user()->role?->name ?? '');
 
-        abort_unless(in_array($role, ['admin', 'operator'], true), 403);
+        abort_unless(
+            in_array($role, ['admin', 'operator'], true),
+            403
+        );
     }
 
     public function index(Shipment $shipment)
@@ -57,7 +69,6 @@ class ShipmentJourneyController extends Controller
             ->where('id', $shipment->destination_location_id)
             ->first();
 
-        // Customer menggunakan halaman khusus read-only.
         $role = strtolower(auth()->user()->role?->name ?? '');
 
         if ($role === 'customer') {
@@ -69,7 +80,6 @@ class ShipmentJourneyController extends Controller
             ));
         }
 
-        // Admin dan Operator tetap menggunakan halaman Journey lama.
         $locations = DB::table('locations')
             ->orderBy('name')
             ->get();

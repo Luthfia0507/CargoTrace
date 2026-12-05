@@ -407,7 +407,7 @@
         <h1>Selamat Datang, {{ auth()->user()->name }}! 👋</h1>
         <p>
             @if($isCustomer)
-                Pantau status dan perjalanan shipment yang sudah Anda verifikasi.
+                Pantau status dan perjalanan seluruh shipment yang melibatkan Anda.
             @elseif($isOperator)
                 Pantau aktivitas operasional dan pastikan pengiriman berjalan lancar.
             @else
@@ -432,7 +432,7 @@
         <h3>Ringkasan Pengiriman</h3>
         <p>
             @if($isCustomer)
-                Statistik dari shipment yang sudah berhasil diverifikasi.
+                Statistik seluruh shipment yang melibatkan akun Anda.
             @elseif($isOperator)
                 Ringkasan kondisi pengiriman dan aktivitas operasional.
             @else
@@ -452,7 +452,7 @@
                 <div class="metric-icon">📦</div>
             </div>
             <h2>{{ number_format($totalShipments ?? 0) }}</h2>
-            <small>{{ $isCustomer ? 'Shipment terverifikasi' : 'Seluruh shipment terdaftar' }}</small>
+            <small>{{ $isCustomer ? 'SShipment milik Anda' : 'Seluruh shipment terdaftar' }}</small>
         </div>
     </a>
 
@@ -601,12 +601,12 @@
             <div>
                 <h3>Pengiriman Terbaru</h3>
                 <span>
-                    {{ $isCustomer ? 'Shipment yang telah Anda verifikasi' : 'Aktivitas shipment terbaru' }}
+                    {{ $isCustomer ? 'Shipment yang melibatkan Anda' : 'Aktivitas shipment terbaru' }}
                 </span>
             </div>
 
             @if($isCustomer)
-                <a href="{{ route('tracking.index') }}" class="tracking">Verifikasi resi</a>
+                <a href="{{ route('tracking.index') }}" class="tracking">	Lihat semua shipment</a>
             @else
                 <a href="{{ route('shipments.index') }}" class="tracking">Lihat semua</a>
             @endif
@@ -678,8 +678,8 @@
                         <tr>
                             <td colspan="{{ $isCustomer ? 5 : 4 }}" class="empty-state">
                                 @if($isCustomer)
-                                    Belum ada shipment yang diverifikasi.
-                                    Silakan verifikasi nomor resi untuk mulai memantau pengiriman.
+                                    Belum ada shipment yang melibatkan akun Anda.
+                                    Shipment yang melibatkan akun Anda akan ditampilkan di sini.
                                 @else
                                     Belum ada data pengiriman.
                                 @endif
