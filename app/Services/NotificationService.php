@@ -16,7 +16,7 @@ class NotificationService
         ?Shipment $shipment = null,
         array $data = []
     ): Notification {
-        return Notification::create([
+        $notification = Notification::create([
             'user_id' => $recipient->id,
             'shipment_id' => $shipment?->id,
             'type' => $type,
@@ -24,12 +24,22 @@ class NotificationService
             'message' => $message,
             'data' => $data,
         ]);
+
+        // Jika penerima adalah customer, teruskan juga
+        // informasi aktivitas kepada admin dan operator.
+        if ($recipient->role?->name === 'customer' && $shipment) {
+            $this->notifyStaffOnce(
+                $shipment,
+                $type,
+                $title,
+                $message,
+                $data
+            );
+        }
+
+        return $notification;
     }
 
-    /**
-     * Mengirim notifikasi kepada akun customer pengirim
-     * dan penerima shipment.
-     */
     public function sendToShipmentCustomers(
         Shipment $shipment,
         string $type,
@@ -42,19 +52,18 @@ class NotificationService
             'recipient.user.role',
         ]);
 
-        $users = collect([
+        $customers = collect([
             $shipment->sender?->user,
             $shipment->recipient?->user,
         ])
-            ->filter()
-            ->filter(function (User $user) {
-                return strtolower($user->role?->name ?? '') === 'customer';
-            })
+            ->filter(fn ($user) =>
+                $user && $user->role?->name === 'customer'
+            )
             ->unique('id');
 
-        foreach ($users as $user) {
+        foreach ($customers as $customer) {
             $this->send(
-                $user,
+                $customer,
                 $type,
                 $title,
                 $message,
@@ -63,6 +72,82 @@ class NotificationService
             );
         }
 
-        return $users->count();
+        return $customers->count();
+    }
+
+    public function sendToAdminsAndOperators(
+        string $type,
+        string $title,
+        string $message,
+        ?Shipment $shipment = null,
+        array $data = []
+    ): int {
+        $staff = User::whereHas('role', function ($query) {
+            $query->whereIn('name', ['admin', 'operator']);
+        })->get();
+
+        $count = 0;
+
+        foreach ($staff as $user) {
+            if ($this->notificationExists(
+                $user,
+                $shipment,
+                $type,
+                $title,
+                $message
+            )) {
+                continue;
+            }
+
+            Notification::create([
+                'user_id' => $user->id,
+                'shipment_id' => $shipment?->id,
+                'type' => $type,
+                'title' => $title,
+                'message' => $message,
+                'data' => $data,
+            ]);
+
+            $count++;
+        }
+
+        return $count;
+    }
+
+    private function notifyStaffOnce(
+        Shipment $shipment,
+        string $type,
+        string $title,
+        string $message,
+        array $data = []
+    ): void {
+        $this->sendToAdminsAndOperators(
+            $type,
+            $title,
+            $message,
+            $shipment,
+            $data
+        );
+    }
+
+    private function notificationExists(
+        User $user,
+        ?Shipment $shipment,
+        string $type,
+        string $title,
+        string $message
+    ): bool {
+        $query = Notification::where('user_id', $user->id)
+            ->where('type', $type)
+            ->where('title', $title)
+            ->where('message', $message);
+
+        if ($shipment) {
+            $query->where('shipment_id', $shipment->id);
+        } else {
+            $query->whereNull('shipment_id');
+        }
+
+        return $query->exists();
     }
 }
