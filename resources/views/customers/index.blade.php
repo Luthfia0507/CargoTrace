@@ -86,6 +86,20 @@
         font-size:13px;
     }
 
+    .customer-row {
+        cursor:pointer;
+        transition:background .2s;
+    }
+
+    .customer-row:hover {
+        background:#f3faff;
+    }
+
+    .customer-row:focus {
+        outline:2px solid #58bdeb;
+        outline-offset:-2px;
+    }
+
     .action-group {
         display:flex;
         gap:7px;
@@ -103,7 +117,6 @@
         font-family:inherit;
     }
 
-    .view-btn { background:#e6f5ff; color:#168dc9; }
     .edit-btn { background:#e8f5ef; color:#39966c; }
     .delete-btn { background:#ffe8e8; color:#cf6262; }
 
@@ -188,21 +201,15 @@
 </div>
 
 @if(session('success'))
-    <div class="notice success-notice">
-        {{ session('success') }}
-    </div>
+    <div class="notice success-notice">{{ session('success') }}</div>
 @endif
 
 @if(session('error'))
-    <div class="notice error-notice">
-        {{ session('error') }}
-    </div>
+    <div class="notice error-notice">{{ session('error') }}</div>
 @endif
 
 @if(session('newCustomerCredentials'))
-    @php
-        $credentials = session('newCustomerCredentials');
-    @endphp
+    @php $credentials = session('newCustomerCredentials'); @endphp
 
     <div class="credential-notice">
         <h3>🎉 Akun Customer Berhasil Dibuat</h3>
@@ -227,8 +234,7 @@
         </div>
 
         <div class="credential-warning">
-            Password ini hanya ditampilkan pada halaman ini setelah akun dibuat.
-            Pastikan Customer menyimpannya dengan aman.
+            Password ini hanya ditampilkan setelah akun dibuat. Pastikan Customer menyimpannya dengan aman.
         </div>
     </div>
 @endif
@@ -257,9 +263,7 @@
 </div>
 
 <div class="table-card">
-
     @if($customers->count())
-
         <table class="customer-table">
             <thead>
                 <tr>
@@ -275,10 +279,15 @@
 
             <tbody>
                 @foreach($customers as $customer)
-                    <tr>
+                    <tr
+                        class="customer-row"
+                        data-href="{{ route('customers.show', $customer) }}"
+                        tabindex="0"
+                        role="link"
+                        aria-label="Lihat detail {{ $customer->name }}"
+                    >
                         <td>
                             <strong>{{ $customer->name }}</strong>
-
                             <div style="font-size:11px;color:#91a8b8;margin-top:4px;">
                                 {{ $customer->email ?? 'Email tidak tersedia' }}
                             </div>
@@ -306,12 +315,6 @@
 
                         <td>
                             <div class="action-group">
-
-                                <a href="{{ route('customers.show', $customer) }}"
-                                   class="action-btn view-btn">
-                                    View
-                                </a>
-
                                 <a href="{{ route('customers.edit', $customer) }}"
                                    class="action-btn edit-btn">
                                     Edit
@@ -320,7 +323,6 @@
                                 <form action="{{ route('customers.destroy', $customer) }}"
                                       method="POST"
                                       onsubmit="return confirm('Apakah kamu yakin ingin menghapus pelanggan ini?')">
-
                                     @csrf
                                     @method('DELETE')
 
@@ -328,7 +330,6 @@
                                         Delete
                                     </button>
                                 </form>
-
                             </div>
                         </td>
                     </tr>
@@ -339,7 +340,6 @@
         <div style="margin-top:20px;">
             {{ $customers->links() }}
         </div>
-
     @else
         <div class="empty-state">
             <div style="font-size:35px;margin-bottom:10px;">👥</div>
@@ -347,7 +347,29 @@
             <p>Coba gunakan kata kunci lain atau tambahkan pelanggan baru.</p>
         </div>
     @endif
-
 </div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    document.querySelectorAll('.customer-row').forEach(function (row) {
+        function openCustomer(event) {
+            if (event.target.closest('a, button, form, input, select, textarea')) {
+                return;
+            }
+
+            window.location.href = row.dataset.href;
+        }
+
+        row.addEventListener('click', openCustomer);
+
+        row.addEventListener('keydown', function (event) {
+            if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault();
+                window.location.href = row.dataset.href;
+            }
+        });
+    });
+});
+</script>
 
 @endsection

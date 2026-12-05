@@ -1,4 +1,3 @@
-
 @extends('layouts.app')
 
 @section('title', 'Detail Pelanggan')
@@ -55,6 +54,16 @@
     .back-btn { background:#eef5fa;color:#52758f; }
     .edit-btn { background:#269ed9;color:white; }
 
+    .account-status {
+        display:inline-block;
+        padding:6px 10px;
+        border-radius:20px;
+        background:#e0f7eb;
+        color:#278a69;
+        font-size:11px;
+        font-weight:900;
+    }
+
     .shipment-table {
         width:100%;
         border-collapse:collapse;
@@ -76,6 +85,12 @@
         font-size:13px;
     }
 
+    .shipment-table a {
+        color:#168dc9;
+        font-weight:800;
+        text-decoration:none;
+    }
+
     .table-wrap { overflow-x:auto; }
 
     @media(max-width:600px) {
@@ -84,16 +99,21 @@
 </style>
 
 <div style="margin-bottom:20px;">
-    <a href="{{ route('customers.index') }}" class="back-btn">← Back</a>
+    <a href="{{ route('customers.index') }}" class="back-btn">← Kembali</a>
     <a href="{{ route('customers.edit', $customer) }}" class="edit-btn">Edit Customer</a>
 </div>
 
 <div class="detail-card">
-    <h2>{{ $customer->name }}</h2>
+    <h2>Informasi Customer</h2>
 
     <div class="detail-grid">
         <div>
-            <div class="detail-label">Email</div>
+            <div class="detail-label">Nama Pelanggan</div>
+            <div class="detail-value">{{ $customer->name }}</div>
+        </div>
+
+        <div>
+            <div class="detail-label">Email Kontak</div>
             <div class="detail-value">{{ $customer->email ?? '-' }}</div>
         </div>
 
@@ -120,6 +140,44 @@
 </div>
 
 <div class="detail-card">
+    <h2>Informasi Akun Login</h2>
+
+    @if($customer->user)
+        <div class="detail-grid">
+            <div>
+                <div class="detail-label">Status Akun</div>
+                <div class="detail-value">
+                    <span class="account-status">Aktif</span>
+                </div>
+            </div>
+
+            <div>
+                <div class="detail-label">Username Login</div>
+                <div class="detail-value">
+                    <strong>{{ $customer->user->username ?? '-' }}</strong>
+                </div>
+            </div>
+
+            <div>
+                <div class="detail-label">Email Login Internal</div>
+                <div class="detail-value">{{ $customer->user->email }}</div>
+            </div>
+
+            <div>
+                <div class="detail-label">Password</div>
+                <div class="detail-value">
+                    Tidak ditampilkan demi keamanan. Admin dapat melakukan reset password melalui halaman Edit.
+                </div>
+            </div>
+        </div>
+    @else
+        <p style="color:#c87540;font-size:13px;">
+            Customer ini belum memiliki akun login.
+        </p>
+    @endif
+</div>
+
+<div class="detail-card">
     <h2>Riwayat Pengiriman Terkait</h2>
 
     @if($shipments->count())
@@ -142,6 +200,7 @@
                                     {{ $shipment->tracking_number }}
                                 </a>
                             </td>
+
                             <td>
                                 @if($shipment->sender_id == $customer->id)
                                     Pengirim
@@ -155,8 +214,12 @@
                                     Penerima
                                 @endif
                             </td>
+
                             <td>{{ ucfirst(str_replace('_', ' ', $shipment->status)) }}</td>
-                            <td>{{ $shipment->created_at ? \Carbon\Carbon::parse($shipment->created_at)->format('d M Y') : '-' }}</td>
+
+                            <td>
+                                {{ $shipment->created_at ? \Carbon\Carbon::parse($shipment->created_at)->format('d M Y') : '-' }}
+                            </td>
                         </tr>
                     @endforeach
                 </tbody>
@@ -167,7 +230,9 @@
             {{ $shipments->links() }}
         </div>
     @else
-        <p style="color:#829db1;font-size:13px;">Belum ada pengiriman yang terkait dengan pelanggan ini.</p>
+        <p style="color:#829db1;font-size:13px;">
+            Belum ada pengiriman yang terkait dengan pelanggan ini.
+        </p>
     @endif
 </div>
 

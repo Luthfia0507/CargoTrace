@@ -137,6 +137,9 @@ Route::middleware('auth')->group(function () {
             ->name('shipments.journey.destroy');
 
         // MASTER DATA
+        Route::post('/customers/{customer}/reset-password', [CustomerController::class, 'resetPassword'])
+            ->name('customers.reset-password');
+
         Route::resource('customers', CustomerController::class);
         Route::resource('carriers', CarrierController::class);
 

@@ -14,17 +14,36 @@ class CustomerController extends Controller
 {
     private function customerUsername(int $customerId): string
     {
-        return 'customer' . str_pad(
+        $base = 'customer' . str_pad(
             (string) $customerId,
             3,
             '0',
             STR_PAD_LEFT
         );
+
+        $username = $base;
+        $number = 1;
+
+        while (User::where('username', $username)->exists()) {
+            $username = $base . '-' . $number;
+            $number++;
+        }
+
+        return $username;
     }
 
     private function customerAccountEmail(int $customerId): string
     {
-        return 'customer' . $customerId . '@cargotrace.local';
+        $base = 'customer' . $customerId . '@cargotrace.local';
+        $email = $base;
+        $number = 1;
+
+        while (User::where('email', $email)->exists()) {
+            $email = 'customer' . $customerId . '-' . $number . '@cargotrace.local';
+            $number++;
+        }
+
+        return $email;
     }
 
     public function index(Request $request)
@@ -47,10 +66,7 @@ class CustomerController extends Controller
             ->paginate(10)
             ->withQueryString();
 
-        return view('customers.index', compact(
-            'customers',
-            'search'
-        ));
+        return view('customers.index', compact('customers', 'search'));
     }
 
     public function create()
@@ -118,14 +134,13 @@ class CustomerController extends Controller
             ->orderByDesc('created_at')
             ->paginate(10);
 
-        return view('customers.show', compact(
-            'customer',
-            'shipments'
-        ));
+        return view('customers.show', compact('customer', 'shipments'));
     }
 
     public function edit(Customer $customer)
     {
+        $customer->load('user');
+
         return view('customers.edit', compact('customer'));
     }
 
@@ -143,21 +158,59 @@ class CustomerController extends Controller
             'company' => ['nullable', 'string', 'max:255'],
             'address' => ['nullable', 'string'],
             'country' => ['required', 'string', 'max:100'],
+            'username' => [
+                $customer->user ? 'required' : 'nullable',
+                'string',
+                'max:255',
+                $customer->user
+                    ? Rule::unique('users', 'username')->ignore($customer->user->id)
+                    : 'nullable',
+            ],
         ]);
 
         DB::transaction(function () use ($customer, $data) {
-            $customer->update($data);
+            $customer->update([
+                'name' => $data['name'],
+                'email' => $data['email'] ?? null,
+                'phone' => $data['phone'] ?? null,
+                'company' => $data['company'] ?? null,
+                'address' => $data['address'] ?? null,
+                'country' => $data['country'],
+            ]);
 
             if ($customer->user) {
                 $customer->user->update([
                     'name' => $customer->name,
+                    'username' => $data['username'],
                 ]);
             }
         });
 
         return redirect()
-            ->route('customers.index')
-            ->with('success', 'Customer successfully updated.');
+            ->route('customers.edit', $customer)
+            ->with('success', 'Data Customer dan akun login berhasil diperbarui.');
+    }
+
+    public function resetPassword(Customer $customer)
+    {
+        $customer->load('user');
+
+        if (!$customer->user) {
+            return redirect()
+                ->route('customers.edit', $customer)
+                ->with('error', 'Customer ini belum memiliki akun login.');
+        }
+
+        $newPassword = Str::random(14);
+
+        $customer->user->update([
+            'password' => $newPassword,
+        ]);
+
+        return redirect()
+            ->route('customers.edit', $customer)
+            ->with('success', 'Password akun Customer berhasil direset.')
+            ->with('newCustomerPassword', $newPassword);
     }
 
     public function destroy(Customer $customer)
