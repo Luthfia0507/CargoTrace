@@ -45,11 +45,6 @@ Route::middleware('auth')->group(function () {
     Route::get('/shipments', [ShipmentController::class, 'index'])
         ->name('shipments.index');
 
-    // ROUTE LAMA DIPERTAHANKAN SEMENTARA UNTUK KOMPATIBILITAS VIEW
-    Route::post('/tracking/verify', [ShipmentController::class, 'verifyCustomerTracking'])
-        ->middleware('throttle:5,1')
-        ->name('tracking.verify');
-
     Route::get('/shipments/create', [ShipmentController::class, 'create'])
         ->middleware('role:admin,operator')
         ->name('shipments.create');

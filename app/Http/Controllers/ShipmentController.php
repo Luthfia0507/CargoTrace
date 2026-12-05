@@ -24,37 +24,24 @@ class ShipmentController extends Controller
     }
 
     /**
-     * Memastikan Customer hanya dapat membuka shipment
-     * yang melibatkan dirinya sebagai pengirim atau penerima.
+     * Mengambil ID customer yang terhubung dengan akun login.
      */
-    private function ensureShipmentAccess(Shipment $shipment): void
+    private function customerId(): ?int
     {
-        if ($this->isOperationalUser()) {
-            return;
+        if ($this->role() !== 'customer') {
+            return null;
         }
 
-        abort_unless($this->role() === 'customer', 403);
+        $id = DB::table('customers')
+            ->where('user_id', auth()->id())
+            ->value('id');
 
-        $customer = auth()->user()->customer;
-
-        abort_unless(
-            $customer,
-            403,
-            'Akun Customer belum terhubung dengan data pelanggan.'
-        );
-
-        $hasAccess = (int) $shipment->sender_id === (int) $customer->id
-            || (int) $shipment->recipient_id === (int) $customer->id;
-
-        abort_unless(
-            $hasAccess,
-            403,
-            'Anda tidak memiliki akses ke shipment ini.'
-        );
+        return $id ? (int) $id : null;
     }
 
     /**
-     * Menampilkan daftar shipment.
+     * Daftar shipment.
+     * Customer hanya melihat shipment sebagai pengirim atau penerima.
      */
     public function index(Request $request)
     {
@@ -65,6 +52,8 @@ class ShipmentController extends Controller
             403
         );
 
+        $customerId = $this->customerId();
+
         $query = Shipment::with([
             'sender',
             'recipient',
@@ -74,18 +63,14 @@ class ShipmentController extends Controller
         ]);
 
         if ($role === 'customer') {
-            $customer = auth()->user()->customer;
-
-            abort_unless(
-                $customer,
-                403,
-                'Akun Customer belum terhubung dengan data pelanggan.'
-            );
-
-            $query->where(function ($q) use ($customer) {
-                $q->where('sender_id', $customer->id)
-                    ->orWhere('recipient_id', $customer->id);
-            });
+            if ($customerId) {
+                $query->where(function ($q) use ($customerId) {
+                    $q->where('sender_id', $customerId)
+                        ->orWhere('recipient_id', $customerId);
+                });
+            } else {
+                $query->whereRaw('1 = 0');
+            }
         } else {
             if ($request->filled('search')) {
                 $search = $request->search;
@@ -133,7 +118,7 @@ class ShipmentController extends Controller
                                 ->whereMonth('created_at', $date->month);
                         }
                     } catch (\Throwable $e) {
-                        // Abaikan filter bulan yang tidak valid.
+                        // Abaikan filter bulan tidak valid.
                     }
                 }
             }
@@ -143,6 +128,7 @@ class ShipmentController extends Controller
             ->paginate(10)
             ->withQueryString();
 
+        // Fitur pencarian tracking tetap tersedia untuk Admin dan Operator.
         $trackingNumber = trim($request->input('tracking_number', ''));
         $trackingSearched = $request->filled('tracking_number');
         $trackedShipment = null;
@@ -178,29 +164,11 @@ class ShipmentController extends Controller
             'trackingNumber',
             'trackingSearched',
             'trackedShipment',
-            'trackingEvents'
+            'trackingEvents',
+            'customerId'
         ));
     }
 
-    /**
-     * Kompatibilitas dengan form verifikasi lama.
-     * Customer tidak perlu lagi memverifikasi resi dan nomor telepon.
-     */
-    public function verifyCustomerTracking(Request $request)
-    {
-        abort_unless($this->role() === 'customer', 403);
-
-        return redirect()
-            ->route('tracking.index')
-            ->with(
-                'success',
-                'Akun Customer Anda sudah terhubung. Tidak perlu verifikasi nomor resi dan nomor telepon lagi.'
-            );
-    }
-
-    /**
-     * Form tambah shipment.
-     */
     public function create()
     {
         abort_unless($this->isOperationalUser(), 403);
@@ -225,9 +193,6 @@ class ShipmentController extends Controller
         ));
     }
 
-    /**
-     * Menyimpan shipment baru.
-     */
     public function store(Request $request)
     {
         abort_unless($this->isOperationalUser(), 403);
@@ -352,9 +317,6 @@ class ShipmentController extends Controller
             );
     }
 
-    /**
-     * Menghapus shipment.
-     */
     public function destroy(Shipment $shipment)
     {
         abort_unless($this->isOperationalUser(), 403);
@@ -386,12 +348,23 @@ class ShipmentController extends Controller
             ->with('success', "Shipment {$trackingNumber} berhasil dihapus.");
     }
 
-    /**
-     * Detail shipment.
-     */
     public function show(Shipment $shipment)
     {
-        $this->ensureShipmentAccess($shipment);
+        // Customer hanya boleh membuka shipment miliknya sendiri.
+        if ($this->role() === 'customer') {
+            $customerId = $this->customerId();
+
+            abort_unless(
+                $customerId &&
+                (
+                    (int) $shipment->sender_id === $customerId ||
+                    (int) $shipment->recipient_id === $customerId
+                ),
+                403
+            );
+        } else {
+            abort_unless($this->isOperationalUser(), 403);
+        }
 
         $shipment->load([
             'sender',
@@ -427,9 +400,6 @@ class ShipmentController extends Controller
         ));
     }
 
-    /**
-     * Memperbarui status shipment.
-     */
     public function updateStatus(Request $request, Shipment $shipment)
     {
         abort_unless($this->isOperationalUser(), 403);
@@ -461,9 +431,6 @@ class ShipmentController extends Controller
             ->with('success', 'Status shipment berhasil diperbarui.');
     }
 
-    /**
-     * Menambahkan exception.
-     */
     public function storeException(Request $request, Shipment $shipment)
     {
         abort_unless($this->isOperationalUser(), 403);
@@ -498,9 +465,6 @@ class ShipmentController extends Controller
             ->with('success', 'Shipment exception berhasil ditambahkan.');
     }
 
-    /**
-     * Memulai investigasi exception.
-     */
     public function investigateException(
         Request $request,
         Shipment $shipment,
@@ -527,9 +491,6 @@ class ShipmentController extends Controller
             ->with('success', 'Exception berhasil diubah menjadi INVESTIGATING.');
     }
 
-    /**
-     * Menyelesaikan exception.
-     */
     public function resolveException(
         Request $request,
         Shipment $shipment,

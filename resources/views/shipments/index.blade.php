@@ -1,3 +1,4 @@
+
 @extends('layouts.app')
 
 @section('title', auth()->user()->role?->name === 'customer' ? 'Shipment Tracking' : 'Shipments')
@@ -53,84 +54,6 @@
         margin-bottom: 20px;
     }
 
-    .verification-panel {
-        max-width: 650px;
-        margin: 25px auto;
-    }
-
-    .verification-title {
-        color: #193d59;
-        font-size: 20px;
-        font-weight: 900;
-        margin-bottom: 8px;
-    }
-
-    .verification-description {
-        color: #829db1;
-        font-size: 13px;
-        line-height: 1.7;
-        margin-bottom: 22px;
-    }
-
-    .verification-form {
-        display: grid;
-        gap: 15px;
-    }
-
-    .verification-form label {
-        display: block;
-        color: #3c5c72;
-        font-size: 12px;
-        font-weight: 900;
-        margin-bottom: 7px;
-    }
-
-    .verification-form input {
-        width: 100%;
-        box-sizing: border-box;
-        padding: 13px 14px;
-        border: 1px solid #dceaf4;
-        border-radius: 11px;
-        outline: none;
-        font-family: inherit;
-        color: #3c5c72;
-        background: #fbfdff;
-        font-size: 13px;
-    }
-
-    .verification-form input:focus {
-        border-color: #58bdeb;
-        box-shadow: 0 0 0 3px rgba(88,189,235,.12);
-    }
-
-    .verify-btn {
-        border: 0;
-        background: #269ed9;
-        color: white;
-        padding: 13px 18px;
-        border-radius: 11px;
-        font-family: inherit;
-        font-size: 13px;
-        font-weight: 900;
-        cursor: pointer;
-        margin-top: 5px;
-    }
-
-    .verify-btn:hover {
-        background: #168bc5;
-    }
-
-    .security-note {
-        background: #f2f9ff;
-        border: 1px solid #dceef9;
-        border-radius: 12px;
-        padding: 13px 15px;
-        color: #64849c;
-        font-size: 11px;
-        line-height: 1.7;
-        margin-top: 18px;
-    }
-
     .notice {
         padding: 13px 16px;
         border-radius: 11px;
@@ -144,6 +67,21 @@
     .error-notice {
         background: #fff0f0;
         color: #c45d5d;
+    }
+
+    .customer-info {
+        background: #f2f9ff;
+        border: 1px solid #dceef9;
+        border-radius: 13px;
+        padding: 15px 17px;
+        margin-bottom: 20px;
+        color: #64849c;
+        font-size: 12px;
+        line-height: 1.7;
+    }
+
+    .customer-info strong {
+        color: #193d59;
     }
 
     .filters {
@@ -274,6 +212,31 @@
         color: #c45d5d;
     }
 
+    .role-badges {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        flex-wrap: wrap;
+    }
+
+    .role-badge {
+        display: inline-block;
+        padding: 6px 9px;
+        border-radius: 20px;
+        font-size: 9px;
+        font-weight: 900;
+    }
+
+    .sender-badge {
+        background: #e0f3ff;
+        color: #218fc5;
+    }
+
+    .recipient-badge {
+        background: #e3f7ed;
+        color: #278a69;
+    }
+
     .action-cell {
         cursor: default;
     }
@@ -399,7 +362,7 @@
     <div>
         @if($isCustomer)
             <h1>Shipment Tracking 📦</h1>
-            <p>Masukkan nomor resi dan nomor telepon yang terdaftar sebagai pengirim atau penerima.</p>
+            <p>Pantau seluruh pengiriman yang melibatkan akun Anda sebagai pengirim maupun penerima.</p>
         @else
             <h1>Shipment Management 📦</h1>
             <p>Kelola dan pantau seluruh data pengiriman.</p>
@@ -424,67 +387,19 @@
 @endif
 
 @if($isCustomer)
-
-    <div class="panel verification-panel">
-        <div class="verification-title">Verifikasi Pengiriman</div>
-
-        <p class="verification-description">
-            Untuk menjaga keamanan informasi, silakan masukkan nomor resi
-            dan nomor telepon anda yang terdaftar pada pengiriman.
-        </p>
-
-        <form
-            action="{{ route('tracking.verify') }}"
-            method="POST"
-            class="verification-form"
-        >
-            @csrf
-
-            <div>
-                <label for="tracking_number">Nomor Resi</label>
-                <input
-                    type="text"
-                    id="tracking_number"
-                    name="tracking_number"
-                    value="{{ old('tracking_number') }}"
-                    placeholder="Contoh: CT-20261130-ABC123"
-                    maxlength="100"
-                    required
-                >
-            </div>
-
-            <div>
-                <label for="recipient_phone">Nomor Telepon Anda</label>
-                <input
-                    type="tel"
-                    id="recipient_phone"
-                    name="recipient_phone"
-                    value="{{ old('recipient_phone') }}"
-                    placeholder="Masukkan nomor telepon Anda"
-                    maxlength="30"
-                    autocomplete="off"
-                    required
-                >
-            </div>
-
-            <button type="submit" class="verify-btn">
-                Verifikasi dan Lihat Shipment
-            </button>
-        </form>
-
-        <div class="security-note">
-            <strong>Catatan keamanan:</strong>
-            Gunakan nomor telepon yang terdaftar pada data pengirim atau penerima.
-            Informasi pengiriman hanya ditampilkan jika nomor resi dan nomor telepon cocok.
-            Akses hasil verifikasi berlaku selama 30 menit.
-        </div>
+    <div class="customer-info">
+        <strong>Informasi Shipment Anda</strong><br>
+        Daftar ini otomatis menampilkan pengiriman yang terhubung dengan akun Anda.
+        Label biru menunjukkan posisi Anda sebagai pengirim, sedangkan label hijau
+        menunjukkan posisi Anda sebagai penerima.
     </div>
-
 @else
-
     @include('shipments._tracking')
+@endif
 
-    <div class="panel">
+<div class="panel">
+
+    @if(!$isCustomer)
         <form action="{{ route('shipments.index') }}" method="GET" class="filters">
             <input
                 type="text"
@@ -507,135 +422,173 @@
 
             <a href="{{ route('shipments.index') }}" class="reset">Reset</a>
         </form>
+    @endif
 
-        <div class="table-wrap">
-            <table>
-                <thead>
-                    <tr>
-                        <th>NOMOR PELACAKAN</th>
-                        <th>PENGIRIM</th>
-                        <th>PENERIMA</th>
-                        <th>ASAL</th>
-                        <th>TUJUAN</th>
-                        <th>PERUSAHAAN EKSPEDISI</th>
-                        <th>STATUS</th>
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>NOMOR PELACAKAN</th>
+
+                    @if($isCustomer)
+                        <th>PERAN ANDA</th>
+                    @endif
+
+                    <th>PENGIRIM</th>
+                    <th>PENERIMA</th>
+                    <th>ASAL</th>
+                    <th>TUJUAN</th>
+                    <th>PERUSAHAAN EKSPEDISI</th>
+                    <th>STATUS</th>
+
+                    @if($canDelete)
+                        <th>AKSI</th>
+                    @endif
+                </tr>
+            </thead>
+
+            <tbody>
+                @forelse($shipments as $shipment)
+                    @php
+                        $statusValue = strtolower($shipment->status ?? 'pending');
+                        $statusClass = $statusValue;
+                        $statusLabel = ucwords(str_replace('_', ' ', $statusValue));
+                        $detailUrl = route('shipments.show', $shipment);
+                        $isDelivered = strtoupper($shipment->status ?? '') === 'DELIVERED';
+
+                        $isSender = $isCustomer
+                            && $customerId
+                            && (int) $shipment->sender_id === (int) $customerId;
+
+                        $isRecipient = $isCustomer
+                            && $customerId
+                            && (int) $shipment->recipient_id === (int) $customerId;
+                    @endphp
+
+                    <tr
+                        class="shipment-row"
+                        tabindex="0"
+                        role="link"
+                        aria-label="Lihat detail shipment {{ $shipment->tracking_number }}"
+                        onclick="window.location.href='{{ $detailUrl }}'"
+                        onkeydown="if(event.key === 'Enter' || event.key === ' ') { event.preventDefault(); window.location.href='{{ $detailUrl }}'; }"
+                    >
+                        <td class="tracking">
+                            {{ $shipment->tracking_number }}
+                        </td>
+
+                        @if($isCustomer)
+                            <td>
+                                <div class="role-badges">
+                                    @if($isSender)
+                                        <span class="role-badge sender-badge">
+                                            PENGIRIM
+                                        </span>
+                                    @endif
+
+                                    @if($isRecipient)
+                                        <span class="role-badge recipient-badge">
+                                            PENERIMA
+                                        </span>
+                                    @endif
+                                </div>
+                            </td>
+                        @endif
+
+                        <td>{{ $shipment->sender->name ?? '-' }}</td>
+                        <td>{{ $shipment->recipient->name ?? '-' }}</td>
+                        <td>{{ $shipment->origin->name ?? '-' }}</td>
+                        <td>{{ $shipment->destination->name ?? '-' }}</td>
+                        <td>{{ $shipment->carrier->name ?? '-' }}</td>
+
+                        <td>
+                            <span class="status {{ $statusClass }}">
+                                {{ $statusLabel }}
+                            </span>
+                        </td>
+
                         @if($canDelete)
-                            <th>AKSI</th>
+                            <td class="action-cell" onclick="event.stopPropagation()">
+                                <div class="action-buttons">
+                                    <a
+                                        href="{{ route('shipments.edit', $shipment) }}"
+                                        class="edit-btn"
+                                        onclick="event.stopPropagation()"
+                                    >
+                                        Edit
+                                    </a>
+
+                                    @if($isDelivered)
+                                        <button
+                                            type="button"
+                                            class="delete-btn"
+                                            disabled
+                                            title="Shipment yang sudah Delivered tidak dapat dihapus"
+                                        >
+                                            Protected
+                                        </button>
+                                    @else
+                                        <form
+                                            action="{{ route('shipments.destroy', $shipment) }}"
+                                            method="POST"
+                                            onsubmit="return confirm('Yakin ingin menghapus shipment {{ $shipment->tracking_number }}? Data yang dihapus tidak dapat dikembalikan.');"
+                                        >
+                                            @csrf
+                                            @method('DELETE')
+
+                                            <button type="submit" class="delete-btn">
+                                                Delete
+                                            </button>
+                                        </form>
+                                    @endif
+                                </div>
+                            </td>
                         @endif
                     </tr>
-                </thead>
-
-                <tbody>
-                    @forelse($shipments as $shipment)
-                        @php
-                            $statusValue = strtolower($shipment->status ?? 'pending');
-                            $statusClass = $statusValue;
-                            $statusLabel = ucwords(str_replace('_', ' ', $statusValue));
-                            $detailUrl = route('shipments.show', $shipment);
-                            $isDelivered = strtoupper($shipment->status ?? '') === 'DELIVERED';
-                        @endphp
-
-                        <tr
-                            class="shipment-row"
-                            tabindex="0"
-                            role="link"
-                            aria-label="Lihat detail shipment {{ $shipment->tracking_number }}"
-                            onclick="window.location.href='{{ $detailUrl }}'"
-                            onkeydown="if(event.key === 'Enter' || event.key === ' ') { event.preventDefault(); window.location.href='{{ $detailUrl }}'; }"
-                        >
-                            <td class="tracking">{{ $shipment->tracking_number }}</td>
-                            <td>{{ $shipment->sender->name ?? '-' }}</td>
-                            <td>{{ $shipment->recipient->name ?? '-' }}</td>
-                            <td>{{ $shipment->origin->name ?? '-' }}</td>
-                            <td>{{ $shipment->destination->name ?? '-' }}</td>
-                            <td>{{ $shipment->carrier->name ?? '-' }}</td>
-
-                            <td>
-                                <span class="status {{ $statusClass }}">
-                                    {{ $statusLabel }}
-                                </span>
-                            </td>
-
-                            @if($canDelete)
-                                <td class="action-cell" onclick="event.stopPropagation()">
-                                    <div class="action-buttons">
-                                        <a
-                                            href="{{ route('shipments.edit', $shipment) }}"
-                                            class="edit-btn"
-                                            onclick="event.stopPropagation()"
-                                        >
-                                            Edit
-                                        </a>
-
-                                        @if($isDelivered)
-                                            <button
-                                                type="button"
-                                                class="delete-btn"
-                                                disabled
-                                                title="Shipment yang sudah Delivered tidak dapat dihapus"
-                                            >
-                                                Protected
-                                            </button>
-                                        @else
-                                            <form
-                                                action="{{ route('shipments.destroy', $shipment) }}"
-                                                method="POST"
-                                                onsubmit="return confirm('Yakin ingin menghapus shipment {{ $shipment->tracking_number }}? Data yang dihapus tidak dapat dikembalikan.');"
-                                            >
-                                                @csrf
-                                                @method('DELETE')
-
-                                                <button type="submit" class="delete-btn">
-                                                    Delete
-                                                </button>
-                                            </form>
-                                        @endif
-                                    </div>
-                                </td>
-                            @endif
-                        </tr>
-                    @empty
-                        <tr>
-                            <td colspan="{{ $canDelete ? 8 : 7 }}" class="empty">
+                @empty
+                    <tr>
+                        <td colspan="{{ ($isCustomer ? 8 : 7) + ($canDelete ? 1 : 0) }}" class="empty">
+                            @if($isCustomer)
+                                Belum ada pengiriman yang terhubung dengan akun Anda.
+                            @else
                                 Data pengiriman tidak ditemukan.
-                            </td>
-                        </tr>
-                    @endforelse
-                </tbody>
-            </table>
-        </div>
-
-        <div class="pagination">
-            <div class="pagination-info">
-                Menampilkan {{ $shipments->firstItem() ?? 0 }}
-                sampai {{ $shipments->lastItem() ?? 0 }}
-                dari {{ $shipments->total() }} pengiriman
-            </div>
-
-            <div class="pagination-links">
-                @if ($shipments->onFirstPage())
-                    <span class="disabled">« Previous</span>
-                @else
-                    <a href="{{ $shipments->previousPageUrl() }}">« Previous</a>
-                @endif
-
-                @foreach ($shipments->getUrlRange(1, $shipments->lastPage()) as $page => $url)
-                    @if ($page == $shipments->currentPage())
-                        <span class="active">{{ $page }}</span>
-                    @else
-                        <a href="{{ $url }}">{{ $page }}</a>
-                    @endif
-                @endforeach
-
-                @if ($shipments->hasMorePages())
-                    <a href="{{ $shipments->nextPageUrl() }}">Next »</a>
-                @else
-                    <span class="disabled">Next »</span>
-                @endif
-            </div>
-        </div>
+                            @endif
+                        </td>
+                    </tr>
+                @endforelse
+            </tbody>
+        </table>
     </div>
 
-@endif
+    <div class="pagination">
+        <div class="pagination-info">
+            Menampilkan {{ $shipments->firstItem() ?? 0 }}
+            sampai {{ $shipments->lastItem() ?? 0 }}
+            dari {{ $shipments->total() }} pengiriman
+        </div>
+
+        <div class="pagination-links">
+            @if ($shipments->onFirstPage())
+                <span class="disabled">« Previous</span>
+            @else
+                <a href="{{ $shipments->previousPageUrl() }}">« Previous</a>
+            @endif
+
+            @foreach ($shipments->getUrlRange(1, $shipments->lastPage()) as $page => $url)
+                @if ($page == $shipments->currentPage())
+                    <span class="active">{{ $page }}</span>
+                @else
+                    <a href="{{ $url }}">{{ $page }}</a>
+                @endif
+            @endforeach
+
+            @if ($shipments->hasMorePages())
+                <a href="{{ $shipments->nextPageUrl() }}">Next »</a>
+            @else
+                <span class="disabled">Next »</span>
+            @endif
+        </div>
+    </div>
+</div>
 
 @endsection
