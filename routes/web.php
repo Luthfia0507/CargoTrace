@@ -105,6 +105,22 @@ Route::middleware('auth')->group(function () {
         Route::get('/exceptions', [ExceptionController::class, 'index'])
             ->name('exceptions.index');
 
+        Route::get('/exceptions/{id}', [ExceptionController::class, 'show'])
+            ->whereNumber('id')
+            ->name('exceptions.show');
+
+        Route::get('/exceptions/{id}/edit', [ExceptionController::class, 'edit'])
+            ->whereNumber('id')
+            ->name('exceptions.edit');
+
+        Route::put('/exceptions/{id}', [ExceptionController::class, 'update'])
+            ->whereNumber('id')
+            ->name('exceptions.update');
+
+        Route::delete('/exceptions/{id}', [ExceptionController::class, 'destroy'])
+            ->whereNumber('id')
+            ->name('exceptions.destroy');
+
         Route::post('/shipments/{shipment}/exceptions', [ShipmentController::class, 'storeException'])
             ->name('shipments.exceptions.store');
 
