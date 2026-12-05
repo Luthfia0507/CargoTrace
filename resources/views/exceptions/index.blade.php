@@ -1,3 +1,4 @@
+
 @extends('layouts.app')
 
 @section('title', 'Kendala Pengiriman')
@@ -64,7 +65,7 @@
     .exception-page table {
         width: 100%;
         border-collapse: collapse;
-        min-width: 750px;
+        min-width: 850px;
     }
 
     .exception-page th {
@@ -74,6 +75,7 @@
         text-align: left;
         padding: 13px;
         text-transform: uppercase;
+        white-space: nowrap;
     }
 
     .exception-page td {
@@ -137,6 +139,28 @@
     .exception-page .description {
         max-width: 250px;
         overflow-wrap: anywhere;
+    }
+
+    .exception-page .view-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        padding: 8px 12px;
+        border-radius: 8px;
+        background: #e2f4ff;
+        color: #218fc5;
+        font-size: 10px;
+        font-weight: 900;
+        text-decoration: none;
+        white-space: nowrap;
+        transition: .2s ease;
+    }
+
+    .exception-page .view-btn:hover {
+        background: #269ed9;
+        color: white;
+        transform: translateY(-1px);
     }
 
     .exception-page .empty {
@@ -244,6 +268,7 @@
                             <th>Status</th>
                             <th>Waktu Deteksi</th>
                             <th>Waktu Selesai</th>
+                            <th>Aksi</th>
                         </tr>
                     </thead>
 
@@ -293,6 +318,13 @@
                                     {{ $exception->resolved_at
                                         ? \Carbon\Carbon::parse($exception->resolved_at)->locale('id')->translatedFormat('d M Y, H:i')
                                         : '-' }}
+                                </td>
+
+                                <td>
+                                    <a class="view-btn"
+                                       href="{{ route('shipments.show', $exception->shipment_id) }}">
+                                        <span>◉</span> View
+                                    </a>
                                 </td>
                             </tr>
                         @endforeach
