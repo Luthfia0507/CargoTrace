@@ -4,21 +4,25 @@ namespace App\Http\Controllers;
 
 use App\Models\User;
 use App\Models\Role;
+use App\Models\Customer;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
 class UserController extends Controller
 {
     public function index(Request $request)
     {
-        $query = User::with('role');
+        $query = User::with(['role', 'customer']);
 
         if ($request->filled('search')) {
             $search = $request->search;
 
             $query->where(function ($q) use ($search) {
                 $q->where('name', 'like', "%{$search}%")
-                    ->orWhere('email', 'like', "%{$search}%");
+                    ->orWhere('email', 'like', "%{$search}%")
+                    ->orWhere('username', 'like', "%{$search}%");
             });
         }
 
@@ -36,19 +40,120 @@ class UserController extends Controller
     {
         $roles = Role::orderBy('id')->get();
 
-        return view('users.create', compact('roles'));
+        $customers = Customer::whereNull('user_id')
+            ->orderBy('name')
+            ->get();
+
+        return view('users.create', compact('roles', 'customers'));
     }
 
     public function store(Request $request)
     {
+        $request->validate([
+            'role_id' => ['required', 'exists:roles,id'],
+        ]);
+
+        $role = Role::findOrFail($request->role_id);
+
+        // Lanjutkan kode pembuatan akun Customer dan Admin/Operator
+        // seperti pada kode UserController di atas.
+
+        if (strtolower($role->name) === 'customer') {
+            $validated = $request->validate([
+                'role_id' => ['required', 'exists:roles,id'],
+                'customer_id' => ['required', 'exists:customers,id'],
+            ]);
+
+            $credentials = DB::transaction(function () use ($validated, $role) {
+                $customer = Customer::whereKey($validated['customer_id'])
+                    ->lockForUpdate()
+                    ->firstOrFail();
+
+                if ($customer->user_id) {
+                    abort(
+                        422,
+                        'Customer ini sudah memiliki akun login.'
+                    );
+                }
+
+                $baseUsername = 'customer' . str_pad(
+                    $customer->id,
+                    3,
+                    '0',
+                    STR_PAD_LEFT
+                );
+
+                $username = $baseUsername;
+
+                while (User::where('username', $username)->exists()) {
+                    $username = $baseUsername . '-' . Str::lower(Str::random(4));
+                }
+
+                $email = 'customer' . $customer->id . '@cargotrace.local';
+
+                while (User::where('email', $email)->exists()) {
+                    $email = 'customer' . $customer->id . '-'
+                        . Str::lower(Str::random(5))
+                        . '@cargotrace.local';
+                }
+
+                $password = Str::random(12);
+
+                $user = User::create([
+                    'name' => $customer->name,
+                    'username' => $username,
+                    'email' => $email,
+                    'password' => $password,
+                    'role_id' => $role->id,
+                ]);
+
+                $customer->user()->associate($user);
+                $customer->save();
+
+                return [
+                    'name' => $customer->name,
+                    'username' => $username,
+                    'password' => $password,
+                ];
+            });
+
+            return redirect()
+                ->route('users.index')
+                ->with('success', 'Akun Customer berhasil dibuat.')
+                ->with('newCredentials', $credentials);
+        }
+
+        /*
+        |--------------------------------------------------------------------------
+        | PEMBUATAN AKUN ADMIN / OPERATOR
+        |--------------------------------------------------------------------------
+        */
+
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
-            'email' => ['required', 'email', 'max:255', 'unique:users,email'],
+            'email' => [
+                'required',
+                'email',
+                'max:255',
+                'unique:users,email',
+            ],
+            'username' => [
+                'nullable',
+                'string',
+                'max:100',
+                'unique:users,username',
+            ],
             'password' => ['required', 'string', 'min:8', 'confirmed'],
             'role_id' => ['required', 'exists:roles,id'],
         ]);
 
-        User::create($validated);
+        User::create([
+            'name' => $validated['name'],
+            'email' => $validated['email'],
+            'username' => $validated['username'] ?: null,
+            'password' => $validated['password'],
+            'role_id' => $validated['role_id'],
+        ]);
 
         return redirect()
             ->route('users.index')
@@ -57,6 +162,8 @@ class UserController extends Controller
 
     public function edit(User $user)
     {
+        $user->load(['role', 'customer']);
+
         $roles = Role::orderBy('id')->get();
 
         return view('users.edit', compact('user', 'roles'));
@@ -64,6 +171,45 @@ class UserController extends Controller
 
     public function update(Request $request, User $user)
     {
+        $currentUser = auth()->user();
+        $isCustomerAccount = strtolower($user->role?->name ?? '') === 'customer';
+
+        /*
+        |--------------------------------------------------------------------------
+        | EDIT AKUN CUSTOMER
+        |--------------------------------------------------------------------------
+        */
+
+        if ($isCustomerAccount) {
+            $validated = $request->validate([
+                'username' => [
+                    'required',
+                    'string',
+                    'max:100',
+                    Rule::unique('users', 'username')->ignore($user->id),
+                ],
+                'password' => ['nullable', 'string', 'min:8', 'confirmed'],
+            ]);
+
+            $user->username = $validated['username'];
+
+            if (!empty($validated['password'])) {
+                $user->password = $validated['password'];
+            }
+
+            $user->save();
+
+            return redirect()
+                ->route('users.index')
+                ->with('success', 'Akun Customer berhasil diperbarui.');
+        }
+
+        /*
+        |--------------------------------------------------------------------------
+        | EDIT AKUN ADMIN / OPERATOR
+        |--------------------------------------------------------------------------
+        */
+
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'email' => [
@@ -72,18 +218,20 @@ class UserController extends Controller
                 'max:255',
                 Rule::unique('users', 'email')->ignore($user->id),
             ],
+            'username' => [
+                'nullable',
+                'string',
+                'max:100',
+                Rule::unique('users', 'username')->ignore($user->id),
+            ],
             'password' => ['nullable', 'string', 'min:8', 'confirmed'],
             'role_id' => ['required', 'exists:roles,id'],
         ]);
 
-        $currentUser = auth()->user();
-
-        // Admin tidak boleh mengubah role akunnya sendiri.
         if ($currentUser->id === $user->id) {
             $validated['role_id'] = $user->role_id;
         }
 
-        // Jangan sampai admin terakhir kehilangan role admin.
         if (
             $user->role?->name === 'admin'
             && (int) $validated['role_id'] !== (int) $user->role_id
@@ -96,7 +244,7 @@ class UserController extends Controller
                 return back()
                     ->withInput()
                     ->withErrors([
-                        'role_id' => 'The last administrator cannot be demoted.',
+                        'role_id' => 'Administrator terakhir tidak boleh diturunkan rolenya.',
                     ]);
             }
         }
@@ -104,6 +252,8 @@ class UserController extends Controller
         if (empty($validated['password'])) {
             unset($validated['password']);
         }
+
+        $validated['username'] = $validated['username'] ?: null;
 
         $user->update($validated);
 
@@ -115,7 +265,10 @@ class UserController extends Controller
     public function destroy(User $user)
     {
         if (auth()->id() === $user->id) {
-            return back()->with('error', 'You cannot delete your own account.');
+            return back()->with(
+                'error',
+                'You cannot delete your own account.'
+            );
         }
 
         if ($user->role?->name === 'admin') {
