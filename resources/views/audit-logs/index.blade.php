@@ -69,6 +69,22 @@
     .pagination {
         margin-top: 20px;
     }
+
+    .pagination nav {
+        display: flex;
+        justify-content: flex-end;
+    }
+
+    .pagination svg {
+        width: 16px !important;
+        height: 16px !important;
+        display: inline-block;
+    }
+
+    .pagination a,
+    .pagination span {
+        font-size: 13px;
+    }
 </style>
 
 <div class="page-card">

@@ -61,7 +61,25 @@
 }
 
 .alert-success { padding:12px 15px; background:#e8f8ef; color:#24885d; border-radius:9px; margin-bottom:15px; font-size:13px; }
-.pagination-wrap { margin-top:18px; }
+.pagination-wrap {
+    margin-top: 18px;
+}
+
+.pagination-wrap nav {
+    display: flex;
+    justify-content: flex-end;
+}
+
+.pagination-wrap svg {
+    width: 16px !important;
+    height: 16px !important;
+    display: inline-block;
+}
+
+.pagination-wrap a,
+.pagination-wrap span {
+    font-size: 13px;
+}
 </style>
 @endpush
 
