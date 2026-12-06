@@ -121,7 +121,7 @@
                                 {{ $carrier->is_active ? 'Aktif' : 'Tidak Aktif' }}
                             </span>
                         </td>
-                        <<td>
+                        <td>
                             <div class="actions">
                                 <a class="action view" href="{{ route('carriers.show', $carrier) }}">View</a>
 
