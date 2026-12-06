@@ -122,13 +122,13 @@
 <div class="exception-edit-page">
     <div class="exception-edit-card">
 
-        <h2>Edit Shipment Exception</h2>
+        <h2>Edit Pengecualian Pengiriman</h2>
         <p class="subtitle">
-            Perbarui informasi exception pengiriman.
+            Perbarui informasi masalah atau kendala pada pengiriman.
         </p>
 
         <div class="shipment-info">
-            <strong>Tracking Number:</strong>
+            <strong>Nomor Pelacakan:</strong>
             {{ $exception->tracking_number }}
         </div>
 
@@ -139,33 +139,27 @@
             @method('PUT')
 
             <label class="form-label" for="type">
-                Exception Type
+                Jenis Pengecualian
             </label>
 
             <select name="type" id="type" class="form-select" required>
-                <option value="customs_hold"
-                    {{ old('type', $exception->type) == 'customs_hold' ? 'selected' : '' }}>
-                    Customs Hold
+                <option value="customs_hold" {{ old('type', $exception->type) == 'customs_hold' ? 'selected' : '' }}>
+                    Penahanan Bea Cukai
                 </option>
-                <option value="weather_delay"
-                    {{ old('type', $exception->type) == 'weather_delay' ? 'selected' : '' }}>
-                    Weather Delay
+                <option value="weather_delay" {{ old('type', $exception->type) == 'weather_delay' ? 'selected' : '' }}>
+                    Keterlambatan Akibat Cuaca
                 </option>
-                <option value="port_congestion"
-                    {{ old('type', $exception->type) == 'port_congestion' ? 'selected' : '' }}>
-                    Port Congestion
+                <option value="port_congestion" {{ old('type', $exception->type) == 'port_congestion' ? 'selected' : '' }}>
+                    Kepadatan Pelabuhan
                 </option>
-                <option value="damaged"
-                    {{ old('type', $exception->type) == 'damaged' ? 'selected' : '' }}>
-                    Damaged
+                <option value="damaged" {{ old('type', $exception->type) == 'damaged' ? 'selected' : '' }}>
+                    Barang Rusak
                 </option>
-                <option value="misrouted"
-                    {{ old('type', $exception->type) == 'misrouted' ? 'selected' : '' }}>
-                    Misrouted
+                <option value="misrouted" {{ old('type', $exception->type) == 'misrouted' ? 'selected' : '' }}>
+                    Salah Rute Pengiriman
                 </option>
-                <option value="documentation_issue"
-                    {{ old('type', $exception->type) == 'documentation_issue' ? 'selected' : '' }}>
-                    Documentation Issue
+                <option value="documentation_issue" {{ old('type', $exception->type) == 'documentation_issue' ? 'selected' : '' }}>
+                    Masalah Dokumen
                 </option>
             </select>
             @error('type')
@@ -173,25 +167,21 @@
             @enderror
 
             <label class="form-label" for="severity">
-                Severity
+                Tingkat Keparahan
             </label>
 
             <select name="severity" id="severity" class="form-select" required>
-                <option value="low"
-                    {{ old('severity', $exception->severity) == 'low' ? 'selected' : '' }}>
-                    Low
+                <option value="low" {{ old('severity', $exception->severity) == 'low' ? 'selected' : '' }}>
+                    Rendah
                 </option>
-                <option value="medium"
-                    {{ old('severity', $exception->severity) == 'medium' ? 'selected' : '' }}>
-                    Medium
+                <option value="medium" {{ old('severity', $exception->severity) == 'medium' ? 'selected' : '' }}>
+                    Sedang
                 </option>
-                <option value="high"
-                    {{ old('severity', $exception->severity) == 'high' ? 'selected' : '' }}>
-                    High
+                <option value="high" {{ old('severity', $exception->severity) == 'high' ? 'selected' : '' }}>
+                    Tinggi
                 </option>
-                <option value="critical"
-                    {{ old('severity', $exception->severity) == 'critical' ? 'selected' : '' }}>
-                    Critical
+                <option value="critical" {{ old('severity', $exception->severity) == 'critical' ? 'selected' : '' }}>
+                    Kritis
                 </option>
             </select>
             @error('severity')
@@ -199,21 +189,18 @@
             @enderror
 
             <label class="form-label" for="status">
-                Status
+                Status Penanganan
             </label>
 
             <select name="status" id="status" class="form-select" required>
-                <option value="open"
-                    {{ old('status', $exception->status) == 'open' ? 'selected' : '' }}>
-                    Open
+                <option value="open" {{ old('status', $exception->status) == 'open' ? 'selected' : '' }}>
+                    Belum Ditangani
                 </option>
-                <option value="investigating"
-                    {{ old('status', $exception->status) == 'investigating' ? 'selected' : '' }}>
-                    Investigating
+                <option value="investigating" {{ old('status', $exception->status) == 'investigating' ? 'selected' : '' }}>
+                    Sedang Diperiksa
                 </option>
-                <option value="resolved"
-                    {{ old('status', $exception->status) == 'resolved' ? 'selected' : '' }}>
-                    Resolved
+                <option value="resolved" {{ old('status', $exception->status) == 'resolved' ? 'selected' : '' }}>
+                    Selesai Ditangani
                 </option>
             </select>
             @error('status')
@@ -221,7 +208,7 @@
             @enderror
 
             <label class="form-label" for="description">
-                Description
+                Deskripsi Pengecualian
             </label>
 
             <textarea
@@ -231,7 +218,7 @@
                 required
                 minlength="5"
                 maxlength="2000"
-                placeholder="Describe the shipment exception..."
+                placeholder="Jelaskan masalah yang terjadi pada pengiriman..."
             >{{ old('description', $exception->description) }}</textarea>
             @error('description')
                 <span class="error-text">{{ $message }}</span>
@@ -240,11 +227,11 @@
             <div class="actions">
                 <a href="{{ route('exceptions.show', $exception->id) }}"
                    class="btn-cancel">
-                    Cancel
+                    Batal
                 </a>
 
                 <button type="submit" class="btn-save">
-                    Save Changes
+                    Simpan Perubahan
                 </button>
             </div>
 
