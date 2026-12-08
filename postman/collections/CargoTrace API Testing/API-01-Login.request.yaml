@@ -1,0 +1,14 @@
+$kind: http-request
+description: ""
+url: https://cargotrace-production-2965a44b.up.railway.app/api/login
+method: POST
+body:
+  type: json
+  content: "{\r
+
+    \  \"email\": \"admin@cargotrace.com\",\r
+
+    \  \"password\": \"admin777\"\r
+
+    }"
+order: 3000

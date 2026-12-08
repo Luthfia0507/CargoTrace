@@ -1,0 +1,7 @@
+$kind: http-request
+url: https://cargotrace-production-2965a44b.up.railway.app/api/logout
+method: POST
+headers:
+  Accept: application/json
+  Authorization: "{{bearer_token_0si7}}"
+order: 5000

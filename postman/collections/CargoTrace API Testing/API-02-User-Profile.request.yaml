@@ -1,0 +1,11 @@
+$kind: http-request
+url: https://cargotrace-production-2965a44b.up.railway.app/api/user
+method: GET
+headers:
+  Accept: application/json
+  Authorization: "{{bearer_token_0si7}}"
+auth:
+  type: bearer
+  credentials:
+    token: cDnn1B8ZHFVoKHvoTO7qdtfJ7FFWSdLT78f0BHOeYFuC3yPWoEyH65AidUohCAdFLCCZL5WM8p3mpwvQ
+order: 1000
