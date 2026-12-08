@@ -1,43 +1,41 @@
 # CargoTrace — Global Shipment Visibility & Tracking Platform
 
-**CargoTrace** adalah platform pemantauan visibilitas pengiriman barang berskala nasional maupun internasional berbasis web dan REST API. Sistem ini dirancang untuk mengelola siklus hidup pengiriman (*shipment lifecycle*), tahapan rute transit multi-moda (*shipment journey*), pemetaan interaktif, pemantauan ketepatan waktu (*ETA & delay monitoring*), manajemen kendala lapangan (*exception management*), pelaporan operasional siap cetak, hingga pencatatan jejak audit (*audit logs*).
+**CargoTrace** is a web-based platform and REST API service for national and international cargo shipment visibility. The system is engineered to manage end-to-end shipment lifecycles, multi-modal transit journey legs, interactive route mapping, arrival punctuality and delay monitoring (ETA & Delay), field exception management, printable operational reporting, and system-wide audit logs.
 
-- **Aplikasi Live:** [https://cargotrace-production-2965a44b.up.railway.app](https://cargotrace-production-2965a44b.up.railway.app)
-- **Pengembang:** Luthfia Putri (250180084) — Program Studi Sistem Informasi, Universitas Malikussaleh
-- **Dosen Pengampu:** Muhammad Ikhwani, S.Pd.I., M.Sc
+- **Live Application:** [https://cargotrace-production-2965a44b.up.railway.app](https://cargotrace-production-2965a44b.up.railway.app)
 
 ---
 
-## Fitur Utama Sistem
+## Core Features
 
-### 1. Pembagian Hak Akses Berbasis Peran (RBAC)
-* **Administrator:** Mengakses penuh seluruh modul operasional (Dashboard, Shipments, ETA & Delay, Customers, Exceptions, Reports) serta modul manajemen master data (Carriers, Locations, Users, dan Audit Logs).
-* **Operator:** Mengelola pembuatan dan pembaruan transaksi Shipments, menambahkan tahapan perjalanan transit (Shipment Journey), memantau ETA & Delay, serta menangani Exceptions (tanpa akses ke Users dan Audit Logs).
-* **Customer:** Memantau daftar pengiriman yang melibatkan akun perusahaannya (baik sebagai Pengirim maupun Penerima) secara *read-only* beserta notifikasi pembaruan status pengiriman.
+### 1. Role-Based Access Control (RBAC)
+* **Administrator:** Full access to all operational modules (Dashboard, Shipments, ETA & Delay, Customers, Exceptions, Reports) as well as master data management (Carriers, Locations, Users, and Audit Logs).
+* **Operator:** Manages shipment creation and updates, adds multi-modal transit legs (Shipment Journey), monitors ETA & Delay, and resolves Exceptions (restricted from Users and Audit Logs).
+* **Customer:** Monitors shipments associated with their company account (either as Sender or Recipient) in read-only mode along with real-time in-app status notifications.
 
-### 2. Siklus Hidup Pengiriman & Riwayat Kronologis
-* Mengendalikan transisi status pengiriman secara berurutan di sisi server: `CREATED` → `BOOKED` → `PICKED_UP` → `IN_TRANSIT` → `DELIVERED`.
-* Pengiriman dengan status terminal `DELIVERED` otomatis terkunci (`Protected`) dari penghapusan maupun perubahan status lanjutan.
-* Setiap perubahan status maupun kejadian baru direkam ke dalam riwayat pelacakan (`shipment_events`) tanpa menimpa catatan sebelumnya.
+### 2. Shipment Lifecycle & Chronological Tracking History
+* Enforces sequential server-side status transitions: `CREATED` → `BOOKED` → `PICKED_UP` → `IN_TRANSIT` → `DELIVERED`.
+* Shipments reaching the terminal `DELIVERED` state are automatically locked (`Protected`) against deletion or further status alterations.
+* Every status update and operational event is recorded historically in `shipment_events` without overwriting prior logs.
 
-### 3. Peta Rute Interaktif & Tahapan Transit (Shipment Journey)
-* Visualisasi lokasi asal (*Origin*), titik transit, dan tujuan (*Destination*) menggunakan **Leaflet.js** dan **OpenStreetMap**.
-* Mendukung segmen rute multi-moda: rute darat (terintegrasi **OSRM**), koridor laut, dan rute udara beserta jadwal keberangkatan serta kedatangan tiap tahapan.
+### 3. Interactive Route Map & Multi-Modal Transit Legs (Shipment Journey)
+* Visualizes Origin, Transit Stops, and Destination points using **Leaflet.js** and **OpenStreetMap**.
+* Supports multi-modal route segments—including overland routes (powered by **OSRM**), maritime corridors, and air freight routes—complete with scheduled and actual departure/arrival timestamps per leg.
 
-### 4. Pemantauan ETA & Delay serta Exception Management
-* Menghitung selisih durasi keterlambatan secara otomatis dengan membandingkan jadwal kedatangan yang dijanjikan dengan waktu tiba aktual/estimasi, disertai indikator keparahan (`ON TIME`, `LOW`, `MEDIUM`, `HIGH`).
-* Mencatat dan melacak penyelesaian kendala pengiriman seperti penahanan bea cukai (`CUSTOMS_HOLD`) maupun gangguan cuaca (`WEATHER_DELAY`) melalui siklus status `OPEN` → `INVESTIGATING` → `RESOLVED`.
+### 4. ETA & Delay Monitoring & Exception Management
+* Automatically calculates delay durations by comparing promised expected arrival timestamps against estimated, actual, or current monitoring times, classifying severity into `ON TIME`, `LOW`, `MEDIUM`, and `HIGH`.
+* Tracks and resolves operational disruptions such as `CUSTOMS_HOLD` and `WEATHER_DELAY` through a structured resolution lifecycle (`OPEN` → `INVESTIGATING` → `RESOLVED`).
 
-### 5. Pelaporan Operasional, Notifikasi & Audit Logs
-* **Reports:** Rekapitulasi data pengiriman berdasarkan rentang tanggal dan status yang dilengkapi format cetak laporan/PDF.
-* **Notifications:** Pemberitahuan dalam aplikasi bagi Customer dan Operator saat terjadi pembaruan status pengiriman atau kendala.
-* **Audit Logs:** Rekam jejak aktivitas perubahan data sistem lengkap dengan identitas aktor, jenis aksi, entitas terdampak, alamat IP, dan waktu kejadian.
+### 5. Operational Reporting, Notifications & Audit Logs
+* **Reports:** Filterable shipment summaries by date range and status with print-ready/PDF export formatting.
+* **Notifications:** In-app alerts for Customers and Operators triggered upon shipment status updates or exception changes.
+* **Audit Logs:** Comprehensive activity trail capturing actor identity, action type, affected entity, IP address, and timestamp.
 
 ---
 
-## Arsitektur Sistem & Perancangan Basis Data
+## System Architecture & Database Design
 
-### Diagram Arsitektur Sistem
+### System Architecture Diagram
 ![System Architecture](<docs/System Architecture Report.png>)
 
 ### Entity Relationship Diagram (ERD)
@@ -45,23 +43,23 @@
 
 ---
 
-## Tangkapan Layar Aplikasi
+## Application Screenshots
 
-### 1. Dashboard Operasional (Admin & Customer)
+### 1. Operational Dashboard (Admin & Customer)
 ![Dashboard Admin](<docs/screenshots/Dashboard Admin.png>)
 ![Dashboard Customer](<docs/screenshots/Dashboard Customer.png>)
 
-### 2. Manajemen Pengiriman (Shipments)
+### 2. Shipment Management
 ![Shipments Admin](<docs/screenshots/Shipments Admin.png>)
 ![Detail Shipment Admin](<docs/screenshots/Detail Shipment Admin.png>)
 
-### 3. Peta Rute & Tahapan Transit (Shipment Journey)
+### 3. Interactive Route & Transit Legs (Shipment Journey)
 ![Shipment Journey](<docs/screenshots/Detail Shipment Journey Admin.png>)
 
-### 4. Pemantauan Keterlambatan (ETA & Delay Monitoring)
+### 4. ETA & Delay Monitoring
 ![ETA & Delay Monitoring](<docs/screenshots/ETA & Delay Admin.png>)
 
-### 5. Manajemen Kendala (Exception Management) & Laporan
+### 5. Exception Management & Operational Reports
 ![Exceptions](<docs/screenshots/Exceptions Admin.png>)
 ![Reports](<docs/screenshots/Reports Admin.png>)
 
@@ -70,9 +68,9 @@
 
 ---
 
-## Akun Demo Pengujian
+## Demo Credentials
 
-| Peran (Role) | Email / Username | Password |
+| Role | Email / Username | Password |
 | :--- | :--- | :--- |
 | **Administrator** | `admin@cargotrace.com` | `admin777` |
 | **Operator** | `operator@cargotrace.com` | `operator777` |
@@ -80,29 +78,29 @@
 
 ---
 
-## Layanan REST API
+## REST API Endpoints
 
-CargoTrace menyediakan 11 skenario *endpoint* REST API berformat JSON yang dilindungi autentikasi **Bearer Token** (Laravel Sanctum):
+CargoTrace exposes 11 JSON REST API endpoints secured with **Bearer Token** authentication (Laravel Sanctum):
 
-| Metode | Endpoint | Autentikasi | Keterangan |
+| Method | Endpoint | Authentication | Description |
 | :--- | :--- | :--- | :--- |
-| `POST` | `/api/login` | Publik | Autentikasi pengguna untuk memperoleh Bearer Token |
-| `GET` | `/api/user` | Bearer Token | Mengambil profil pengguna yang sedang terautentikasi |
-| `POST` | `/api/logout` | Bearer Token | Mengakhiri sesi API dan mencabut token aktif |
-| `GET` | `/api/shipments` | Bearer Token | Menampilkan daftar seluruh data pengiriman |
-| `POST` | `/api/shipments` | Bearer Token | Membuat data pengiriman baru dengan validasi server |
-| `PUT` | `/api/shipments/{id}` | Bearer Token | Memperbarui data pengiriman berdasarkan ID |
-| `GET` | `/api/shipments/{id}/tracking` | Bearer Token | Mengambil riwayat kronologis pelacakan pengiriman |
-| `GET` | `/api/shipments/{id}/exceptions` | Bearer Token | Mengambil daftar kendala yang tercatat pada pengiriman |
-| `GET` | `/api/carriers` | Bearer Token | Mengambil daftar data master perusahaan ekspedisi |
-| `GET` | `/api/locations` | Bearer Token | Mengambil daftar data master lokasi pelabuhan/bandara |
+| `POST` | `/api/login` | Public | Authenticates user credentials and issues a Bearer Token |
+| `GET` | `/api/user` | Bearer Token | Retrieves the currently authenticated user profile |
+| `POST` | `/api/logout` | Bearer Token | Terminates the API session and revokes the active token |
+| `GET` | `/api/shipments` | Bearer Token | Lists all registered cargo shipments |
+| `POST` | `/api/shipments` | Bearer Token | Creates a new shipment record with server-side validation |
+| `PUT` | `/api/shipments/{id}` | Bearer Token | Updates shipment details by ID |
+| `GET` | `/api/shipments/{id}/tracking` | Bearer Token | Retrieves chronological tracking event history for a shipment |
+| `GET` | `/api/shipments/{id}/exceptions` | Bearer Token | Lists recorded exceptions for a specific shipment |
+| `GET` | `/api/carriers` | Bearer Token | Retrieves paginated master carrier records |
+| `GET` | `/api/locations` | Bearer Token | Retrieves paginated master port, airport, and warehouse locations |
 
 ---
 
-## Teknologi yang Digunakan
+## Tech Stack
 
 * **Backend & API:** PHP 8.3, Laravel 12 Framework, Laravel Sanctum
-* **Basis Data:** MySQL 8 (12 tabel utama aplikasi & 23 relasi *foreign key*)
-* **Antarmuka & Visualisasi:** Blade Templates, Tailwind CSS v4, Vite v6, Chart.js, Axios
-* **Pemetaan & Rute:** Leaflet.js, OpenStreetMap, Open Source Routing Machine (OSRM)
-* **Pengujian & Deployment:** Postman, GitHub, Railway Cloud Platform
+* **Database:** MySQL 8 (12 core tables & 23 foreign key constraints)
+* **Frontend & Visualization:** Blade Templates, Tailwind CSS v4, Vite v6, Chart.js, Axios
+* **Mapping & Routing:** Leaflet.js, OpenStreetMap, Open Source Routing Machine (OSRM)
+* **Testing & Cloud Hosting:** Postman, GitHub, Railway Cloud Platform
