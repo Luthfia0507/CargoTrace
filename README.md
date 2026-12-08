@@ -72,9 +72,9 @@
 
 | Role | Email / Username | Password |
 | :--- | :--- | :--- |
-| **Administrator** | `admin@cargotrace.com` | `admin777` |
-| **Operator** | `operator@cargotrace.com` | `operator777` |
-| **Customer** | `customer002` | `customer234` |
+| **Administrator** | `admin@cargotrace.com`
+| **Operator** | `operator@cargotrace.com` 
+| **Customer** | `customer002` 
 
 ---
 
